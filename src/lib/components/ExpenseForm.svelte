@@ -18,6 +18,8 @@
 	} from '$lib/currencies';
 	import { mathInput } from '$lib/actions/mathInput';
 	import { formatRate } from '$lib/currency-convert';
+	import { dayLabel } from '$lib/date-label';
+	import { findDuplicate } from '$lib/duplicate-expense';
 	import {
 		applyMarket,
 		createRequestGate,
@@ -493,6 +495,21 @@
 		return () => clearTimeout(timer);
 	});
 
+	// only a hint: two equal purchases on one day do happen
+	const duplicateNote = $derived.by(() => {
+		if (mode === 'edit' || amountInvalid) return null;
+		const found = findDuplicate(expenses, {
+			amount: kind === 'income' ? -amountCents : amountCents,
+			currency: currencyCode,
+			day: dateStr,
+			ownId: submittedId
+		});
+		if (!found) return null;
+		const names = found.payments.map((p) => members.find((m) => m.id === p.memberId)?.name).filter(Boolean).join(', ');
+		const parts = [found.description || 'Expense', formatAmount(Math.abs(found.amount), currencySymbol, currencyCode), dayLabel(dateStr, Date.now())];
+		return `Already added? ${parts.join(', ')}${names ? `, ${kind === 'income' ? 'received' : 'paid'} by ${names}` : ''}`;
+	});
+
 	const canSave = $derived(
 		!amountInvalid &&
 			amountCents > 0 &&
@@ -872,6 +889,8 @@
 		<div class="save-bar">
 			{#if shownProblem}
 				<p class="save-problem" aria-live="polite">{shownProblem}</p>
+			{:else if duplicateNote}
+				<p class="save-problem" role="status">{duplicateNote}</p>
 			{/if}
 			<button
 				type="submit"

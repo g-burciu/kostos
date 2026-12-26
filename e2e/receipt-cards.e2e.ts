@@ -187,6 +187,36 @@ describe('cards and stores learned from receipts', () => {
 		await a.getByRole('button', { name: /5678/ }).waitFor({ state: 'detached' });
 	});
 
+	it('warns about an expense that may already be there, but still saves it', async () => {
+		const a = await phone();
+		const group = await createGroup(a);
+		const warning = a.getByText(/^Already added\?/);
+		await openForm(a, group.roomId);
+		await scan(a, RECEIPT);
+		await question(a).getByRole('button', { name: 'Ben' }).click();
+		await a.waitForTimeout(500);
+		expect(await warning.count()).toBe(0);
+		await save(a, group.roomId);
+
+		await openForm(a, group.roomId);
+		await scan(a, RECEIPT);
+		await expect.poll(() => warning.textContent()).toMatch(/^Already added\? REWE, €11\.63, .*24.*, paid by Ben$/);
+		await a.screenshot({ path: join(tmpdir(), 'kostos-scan-shots', 'duplicate.png') });
+		await a.locator('[aria-label="Amount, accepts math expressions"]').fill('11.64');
+		await warning.waitFor({ state: 'detached' });
+		await a.locator('[aria-label="Amount, accepts math expressions"]').fill('11.63');
+		await warning.waitFor();
+		await save(a, group.roomId);
+		await a.goto(`${BASE}/p/${group.roomId}/expenses`);
+		await expect.poll(() => a.getByText('REWE', { exact: true }).count()).toBe(2);
+
+		await a.getByText('REWE', { exact: true }).first().click();
+		await a.waitForURL(/\/expenses\/[^/]+$/);
+		await a.goto(`${a.url()}/edit`);
+		await a.locator('.save-btn').waitFor();
+		expect(await warning.count()).toBe(0);
+	});
+
 	it('settles the same group again after new expenses', async () => {
 		const a = await phone();
 		const group = await createGroup(a);
