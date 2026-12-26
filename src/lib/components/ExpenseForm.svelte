@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import AmountField from './AmountField.svelte';
 	import CurrencySheet from './CurrencySheet.svelte';
@@ -33,6 +33,7 @@
 	import { entryKind, isIncome, negateExpense, type EntryKind } from '$lib/income';
 	import { formatAmount, toInputValue } from '$lib/money';
 	import { defaultSplitSeed } from '$lib/split-default';
+	import type { Prefill } from '$lib/receipt/prefill';
 	import { suggestTripIdForDate } from '$lib/trips';
 	import { buildCategoryModel, guessCategory } from '$lib/category-guess';
 	import { guessCategoryFromWords } from '$lib/category-words/guess';
@@ -53,6 +54,10 @@
 		currentMemberId: string | null;
 		mode: 'create' | 'edit';
 		initial?: Expense;
+		/** Read from a receipt. Unlike `initial`, the group's defaults still apply. */
+		prefill?: Prefill | null;
+		/** shown above the amount */
+		top?: Snippet;
 		/** The group's expenses, used to guess a category from the description. */
 		expenses?: Expense[];
 		/** the frequency of the active repeating rule this expense belongs to */
@@ -75,6 +80,8 @@
 		currentMemberId,
 		mode,
 		initial,
+		prefill = null,
+		top,
 		expenses = [],
 		initialRepeat = null,
 		ruleStartDay,
@@ -100,10 +107,12 @@
 	);
 
 	function seedAmountInput(): string {
+		if (prefill && prefill.amountCents !== null) return toInputValue(prefill.amountCents, prefill.currency);
 		return seed ? toInputValue(seed.amount, seed.currency) : '';
 	}
 
 	function seedDateStr(): string {
+		if (prefill?.date) return prefill.date;
 		const t = seed?.date ?? Date.now();
 		return new Date(t).toISOString().slice(0, 10);
 	}
@@ -154,8 +163,8 @@
 	}
 
 	let amountInput = $state(seedAmountInput());
-	let amountCents = $state(seed?.amount ?? 0);
-	let title = $state(seed?.description ?? '');
+	let amountCents = $state(untrack(() => prefill?.amountCents) ?? seed?.amount ?? 0);
+	let title = $state(untrack(() => prefill?.title) ?? seed?.description ?? '');
 	let dateStr = $state(seedDateStr());
 	let payers = $state<PaymentRow[]>(seedPayers());
 	let splitMode = $state<SplitMode>(splitSource?.splitMode ?? 'even');
@@ -165,6 +174,12 @@
 	let notes = $state(seed?.notes ?? '');
 	$effect(() => {
 		hasInput = amountInput.trim() !== '' || title.trim() !== '' || notes.trim() !== '';
+	});
+	// what the scan wasn't sure about, until the user changes it
+	const scanned = untrack(() => ({ amount: amountInput, date: dateStr, title }));
+	const toCheck = $derived.by(() => {
+		const now = { amount: amountInput, date: dateStr, title };
+		return (prefill?.unsure ?? []).filter((field) => now[field] === scanned[field]);
 	});
 	let repeat = $state<RepeatFrequency | null>(untrack(() => initialRepeat));
 	// a frequency change starts a new rule from this expense's date
@@ -247,7 +262,7 @@
 
 	const isExpression = $derived(/[+\-*/()]/.test(amountInput.trim()));
 
-	let currencyCode = $state(untrack(() => seed?.currency ?? project.currency));
+	let currencyCode = $state(untrack(() => prefill?.currency ?? seed?.currency ?? project.currency));
 	let currencyOpen = $state(false);
 	const baseDecimals = currencyDecimals(untrack(() => project.currency));
 	const baseAmountStr = (cents: number) => (cents / 10 ** baseDecimals).toFixed(baseDecimals);
@@ -648,8 +663,20 @@
 	{/snippet}
 	<ScreenAppBar title={headerTitle} {onCancel} center={seed?.isSettlement ? undefined : kindSwitch} />
 
-	<form class="form-body" onsubmit={handleSubmit}>
+	<form
+		class="form-body"
+		class:check-amount={toCheck.includes('amount')}
+		class:check-date={toCheck.includes('date')}
+		class:check-title={toCheck.includes('title')}
+		onsubmit={handleSubmit}
+	>
 		<div class="scroll">
+			{@render top?.()}
+			{#if toCheck.length > 0}
+				<p class="check-note" role="status">
+					Please check: {toCheck.map((field) => ({ amount: 'amount', date: 'date', title: 'store' })[field]).join(', ')}
+				</p>
+			{/if}
 			{#if saveFailure}
 				<p class="save-failure" role="alert" transition:slide={{ duration: reducedMotion ? 0 : 180 }}>{saveFailure}</p>
 			{/if}
@@ -905,6 +932,23 @@
 
 	.form-body .scroll {
 		padding-bottom: 28px;
+	}
+
+	.check-note {
+		margin: 0 0 4px;
+		font-size: 13px;
+		font-weight: 600;
+		text-align: center;
+		color: var(--owe);
+	}
+
+	.check-amount :global(.amount-input) {
+		border-bottom-color: var(--owe);
+	}
+
+	.check-date :global(.detail-cell:first-child),
+	.check-title .title-input {
+		box-shadow: inset 0 0 0 2px var(--owe);
 	}
 
 	.rounding-note {

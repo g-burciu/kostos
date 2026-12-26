@@ -41,6 +41,11 @@ async function wantedList(): Promise<OcrFile[]> {
 	return filesForPhone(await response.json(), needsCpuRuntime());
 }
 
+/** Whether this phone can scan. Works offline and asks the server nothing. */
+export async function isOcrSaved(): Promise<boolean> {
+	return isSupported() && (await savedList()) !== null;
+}
+
 /** Whether scanning can be used on this phone, and how large the download is or would be. */
 export async function ocrStatus(): Promise<OcrStatus> {
 	if (!isSupported()) return { state: 'unsupported', bytes: 0 };

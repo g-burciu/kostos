@@ -115,6 +115,10 @@ describe('date', () => {
 		expect(date('12/26/2026')).toBeNull();
 		expect(date('31.02.2026')).toBeNull();
 	});
+	it.each(['24.12. 14:32 Uhr', '24.12.14:32', '24.12. 14.32 Uhr', '24. Dez. 14:32', 'Dec 24, 14:32'])('does not take the hour for a year in %s', (text) => {
+		expect(date(text)).toBeNull();
+		expect(read([`Datum: 24.12.2026`, `AS-Zeit ${text}`]).date).toEqual({ value: '2026-12-24', certain: true });
+	});
 	it('prefers the purchase date over a validity date', () => {
 		expect(date('Coupon gültig bis 01.12.2026', '24.12.2026 14:32')).toBe('2026-12-24');
 	});

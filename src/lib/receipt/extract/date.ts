@@ -4,7 +4,8 @@ import type { Field, Line } from './types';
 const MONTHS = ['jan', 'feb', 'm(?:a|ä|ae)r', 'apr', 'ma[iy]', 'jun', 'jul', 'aug', 'sep', 'o[ck]t', 'nov', 'de[cz]'];
 const MONTH = `(${MONTHS.join('|')})\\p{L}*`;
 // the year may run straight into the time ("26.12.2614:32")
-const YEAR = '(\\d{2}(?=\\d{2}:\\d{2})|20\\d{2}(?!\\d(?!\\d:\\d{2}))|\\d{2}(?!\\d))';
+// but in "26.12. 14:32" the 14 is an hour, not a year
+const YEAR = '(\\d{2}(?=\\d{2}:\\d{2})|20\\d{2}(?!\\d(?!\\d:\\d{2}))|\\d{2}(?!\\d|:\\d{2}|\\.\\d{2}\\s*[Uu]hr))';
 
 const FORMATS: { pattern: RegExp; order: 'dmy' | 'ymd' | 'mdy' }[] = [
 	{ pattern: /(?<!\d)(20\d{2})\s?[-./]\s?(\d{1,2})\s?[-./]\s?(\d{1,2})(?!\d(?!\d?:\d{2}))/gu, order: 'ymd' },

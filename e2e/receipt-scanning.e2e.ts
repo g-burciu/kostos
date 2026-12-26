@@ -4,6 +4,8 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +19,10 @@ const RECEIPT = [
 	['GEMÜSE', '7,95 A'], ['Zwischensumme', '11,63'], ['SUMME', '11,63'], ['Geg. Mastercard', '11,63'], ['Kundenbeleg'],
 	['Datum: 24.03.2026', '14:32 Uhr'], ['Karte ************1234'], ['Netto', '10,87'], ['MwSt 7%', '0,76'], ['Vielen Dank']
 ];
+
+// a weak label for the total, no date, and a store that isn't on the list
+const UNSURE = [['Backstube Sonne'], ['BROT', '3,68 A'], ['KUCHEN', '7,95 A'], ['Betrag', '11,63'], ['Vielen Dank']];
+const SHOTS = join(tmpdir(), 'kostos-scan-shots');
 
 let server: ChildProcess;
 let browser: Browser;
@@ -76,7 +82,7 @@ async function openScanning(): Promise<Page> {
 	return page;
 }
 
-async function photo(page: Page) {
+async function photo(page: Page, receipt: string[][]) {
 	const base64 = await page.evaluate((rows) => {
 		const canvas = document.createElement('canvas');
 		[canvas.width, canvas.height] = [1200, 1600];
@@ -96,15 +102,46 @@ async function photo(page: Page) {
 			if (right) c.fillText(right, 390, -600 + i * 78);
 		});
 		return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-	}, RECEIPT);
+	}, receipt);
 	return { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') };
 }
 
-async function expectScan(page: Page): Promise<void> {
-	await page.locator('input[type=file]').setInputFiles(await photo(page));
-	await page.locator('.fields').waitFor({ timeout: 45_000 });
-	expect((await page.locator('.fields dd').allTextContents()).map((t) => t.trim())).toEqual(['€11.63', '2026-03-24', 'REWE', 'ends in 1234']);
-	console.log(await page.locator('.timing').textContent());
+const amount = (page: Page) => page.locator('[aria-label="Amount, accepts math expressions"]');
+const title = (page: Page) => page.getByLabel('What for?', { exact: true });
+const scanButton = (page: Page) => page.locator('.scan-btn');
+const readingDone = (page: Page) => page.getByText('Reading receipt…').waitFor({ state: 'detached', timeout: 45_000 });
+
+async function openForm(page: Page): Promise<void> {
+	await page.goto(`${BASE}/p/DEMO/add`);
+	await amount(page).waitFor();
+}
+
+async function scan(page: Page, receipt: string[][]): Promise<void> {
+	await page.locator('input[capture]').setInputFiles(await photo(page, receipt));
+	await page.getByText('Reading receipt…').waitFor();
+	await readingDone(page);
+}
+
+async function expectClearScan(page: Page): Promise<void> {
+	await expect.poll(() => amount(page).inputValue()).toBe('11.63');
+	expect(await title(page).inputValue()).toBe('REWE');
+	expect(await page.locator('.detail-cell').first().getAttribute('aria-label')).toMatch(/24|Mar/);
+	expect(await page.locator('.check-note').count()).toBe(0);
+}
+
+async function openDemo(): Promise<Page> {
+	const page = await context.newPage();
+	await page.goto(`${BASE}/`);
+	await page.getByRole('button', { name: /live demo/ }).click();
+	await page.waitForURL(/\/p\/DEMO$/);
+	return page;
+}
+
+async function downloadFiles(): Promise<Page> {
+	const page = await openScanning();
+	await downloadButton(page).click();
+	await page.getByText('Ready, also offline').waitFor({ timeout: 30_000 });
+	return page;
 }
 
 const savedFiles = (page: Page) =>
@@ -118,10 +155,9 @@ describe('receipt scanning', () => {
 	] as const) {
 		it(`downloads once and then reads a receipt without a server, as on ${name}`, async () => {
 			await openContext(userAgent);
-			let page = await openScanning();
+			await (await openDemo()).close();
+			let page = await downloadFiles();
 			expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-			await downloadButton(page).click();
-			await page.getByText('Ready, also offline').waitFor({ timeout: 30_000 });
 			const runtimes = (await savedFiles(page)).filter((f) => f.endsWith('.wasm'));
 			expect(runtimes).toHaveLength(1);
 			expect(runtimes[0].endsWith(wasm)).toBe(true);
@@ -129,10 +165,10 @@ describe('receipt scanning', () => {
 
 			await stopServer();
 			page = await context.newPage();
-			await page.goto(`${BASE}/settings/receipt-scanning`);
-			await page.getByText('Ready, also offline').waitFor();
+			await openForm(page);
 			expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-			await expectScan(page);
+			await scan(page, RECEIPT);
+			await expectClearScan(page);
 			expect(requests.filter((url) => !url.startsWith(BASE))).toEqual([]);
 		});
 	}
@@ -141,6 +177,10 @@ describe('receipt scanning', () => {
 		await openContext();
 		const page = await openScanning();
 		await downloadButton(page).waitFor();
+		const demo = await openDemo();
+		await openForm(demo);
+		await demo.waitForTimeout(500);
+		expect(await scanButton(demo).count()).toBe(0);
 		const cached = await page.evaluate(async () => {
 			const names = await caches.keys();
 			const all = await Promise.all(names.map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)));
@@ -166,10 +206,80 @@ describe('receipt scanning', () => {
 		await downloadButton(page).click();
 		await page.getByText('Ready, also offline').waitFor({ timeout: 30_000 });
 		expect(requests.filter((url) => url.endsWith('/ocr/paddle.js'))).toEqual([]);
-		await expectScan(page);
 
 		await page.getByRole('button', { name: 'Remove from this phone' }).click();
 		await downloadButton(page).waitFor();
 		expect(await page.evaluate(() => caches.has('receipt-scanning'))).toBe(false);
+	});
+
+	it('keeps the group\'s 2:1 split and saves only after a tap on Save', async () => {
+		await openContext();
+		await (await downloadFiles()).close();
+		const page = await openDemo();
+		await page.goto(`${BASE}/p/DEMO/settings`);
+		await page.getByRole('button', { name: /^Default split/ }).click();
+		await page.getByRole('radio', { name: /Fixed ratio/ }).click();
+		await page.getByRole('button', { name: /^Increase .*share$/ }).first().click();
+		await page.waitForTimeout(500);
+
+		await openForm(page);
+		await scan(page, RECEIPT);
+		await expectClearScan(page);
+		expect(await page.locator('.split-tab.on .split-tab-label').textContent()).toBe('Shares');
+		const shares = await page.locator('.stepper .share-value').evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value));
+		expect(shares.slice(0, 2)).toEqual(['2', '1']);
+		await page.screenshot({ path: `${SHOTS}/clear.png` });
+
+		await page.click('.save-btn');
+		await page.waitForURL(/\/p\/DEMO$/);
+		await page.goto(`${BASE}/p/DEMO/expenses`);
+		await page.getByText('REWE').first().click();
+		await page.getByText('11.63').first().waitFor();
+	});
+
+	it('highlights what it is unsure about, and never replaces typed text', async () => {
+		await openContext();
+		await (await downloadFiles()).close();
+		const page = await openDemo();
+		await openForm(page);
+		await scanButton(page).waitFor();
+		await page.screenshot({ path: `${SHOTS}/start.png` });
+		await title(page).fill('Typed');
+		await scanButton(page).waitFor({ state: 'detached' });
+		await title(page).fill('');
+		await scanButton(page).waitFor();
+
+		await scan(page, UNSURE);
+		await page.getByText('Please check: amount, date, store').waitFor();
+		expect(await amount(page).inputValue()).toBe('11.63');
+		await page.screenshot({ path: `${SHOTS}/unsure.png` });
+		await title(page).fill('Bakery');
+		await page.getByText(/^Please check: amount, date$/).waitFor();
+		expect(await scanButton(page).textContent()).toContain('Scan again');
+
+		await scan(page, RECEIPT);
+		await expectClearScan(page);
+	});
+
+	it('leaves the form empty and usable when a photo cannot be read or reading is cancelled', async () => {
+		await openContext();
+		await (await downloadFiles()).close();
+		const page = await openDemo();
+		await openForm(page);
+		await scan(page, []);
+		await page.getByRole('alert').getByText(/No total or date found/).waitFor();
+
+		await page.locator('input[capture]').setInputFiles({ name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') });
+		await page.getByRole('alert').getByText(/read this photo/).waitFor();
+
+		await page.locator('.choose input').setInputFiles(await photo(page, RECEIPT));
+		await page.getByRole('button', { name: 'Cancel' }).last().click();
+		await readingDone(page);
+		await page.waitForTimeout(4_000);
+		expect(await amount(page).inputValue()).toBe('');
+		await amount(page).fill('5');
+		await title(page).fill('By hand');
+		await page.click('.save-btn');
+		await page.waitForURL(/\/p\/DEMO$/);
 	});
 });

@@ -1,18 +1,11 @@
 /* From a photo to the fields of an expense. The photo never leaves the phone. */
 
-import { extract, maskCardNumbers, toLines, type Extracted } from './extract';
+import { extract, type Extracted } from './extract';
+import { needsCpuRuntime } from './offline';
 import { openOcr, type Ocr } from './ocr';
 
 /** Large enough for small print; more only costs time and memory. */
 const LONGEST_SIDE = 1600;
-
-export type Scan = {
-	fields: Extracted;
-	/** What was read, row by row, with card numbers masked. */
-	text: string[];
-	loadMs: number;
-	readMs: number;
-};
 
 let ocr: Promise<Ocr> | null = null;
 
@@ -46,15 +39,17 @@ export function localDay(now = new Date()): string {
 	return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
-export async function scanReceipt(photo: Blob): Promise<Scan> {
-	const image = await toCanvas(photo);
-	const start = performance.now();
+/** Loads ahead of the photo. Not on iPhones, which need their memory for the camera. */
+export function preloadOcr(): void {
+	// a failure shows up when the photo is read
+	if (!needsCpuRuntime()) loadedOcr().catch(() => undefined);
+}
+
+export async function scanReceipt(photo: Blob): Promise<Extracted> {
 	try {
+		const image = await toCanvas(photo);
 		const engine = await loadedOcr();
-		const loaded = performance.now();
-		const pieces = maskCardNumbers(await engine.read(image));
-		const readMs = performance.now() - loaded;
-		return { fields: extract(pieces, localDay()), text: toLines(pieces).map((l) => l.text), loadMs: loaded - start, readMs };
+		return extract(await engine.read(image), localDay());
 	} catch (error) {
 		// a failed engine isn't worth keeping; the next photo starts a new one
 		await closeOcr();

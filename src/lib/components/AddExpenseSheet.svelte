@@ -1,11 +1,14 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { beforeNavigate, pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import BottomSheet from './BottomSheet.svelte';
 	import ExpenseForm from './ExpenseForm.svelte';
 	import LoadingScreen from './LoadingScreen.svelte';
 	import PageSheet from './PageSheet.svelte';
+	import ScanProgress from './ScanProgress.svelte';
+	import ScanReceipt from './ScanReceipt.svelte';
+	import { ReceiptScanner } from '$lib/receipt/scanner.svelte';
 	import { getCurrentMember } from '$lib/storage';
 	import { todayDay } from '$lib/recurring';
 	import { addCategory, addExpense, addPaymentMethod, generateId, updateExpense } from '$lib/sync/doc';
@@ -36,6 +39,11 @@
 	let hasInput = $state(false);
 	let isConfirmingDiscard = $state(false);
 	let isLeaving = false;
+
+	const scanner = new ReceiptScanner();
+	onDestroy(() => scanner.cancel());
+	// not once something is typed, so a scan never replaces it
+	const canScan = $derived(scanner.isAvailable && (!hasInput || scanner.prefill !== null));
 
 	async function onSave(expense: Expense, repeat: RepeatFrequency | null) {
 		// a retry after a failed save must reuse the rule the first try started
@@ -85,19 +93,30 @@
 
 <PageSheet bind:this={sheet} onRequestClose={requestClose} onClosed={onLeave}>
 	{#if project && members.length > 0}
-		<ExpenseForm
-			{project}
-			{members}
-			{currentMemberId}
-			expenses={room.expenses}
-			mode="create"
-			{onSave}
-			onCancel={requestClose}
-			bind:hasInput
-			onAddCategory={(cat: Category) => addCategory(handle, cat)}
-			onAddPaymentMethod={(m: PaymentMethodItem) => addPaymentMethod(handle, m)}
-			{generateId}
-		/>
+		<div class="form-host" inert={scanner.isReading}>
+			<!-- a new scan starts the form afresh -->
+			{#key scanner.prefill}
+				<ExpenseForm
+					{project}
+					{members}
+					{currentMemberId}
+					expenses={room.expenses}
+					mode="create"
+					prefill={scanner.prefill}
+					{onSave}
+					onCancel={requestClose}
+					bind:hasInput
+					onAddCategory={(cat: Category) => addCategory(handle, cat)}
+					onAddPaymentMethod={(m: PaymentMethodItem) => addPaymentMethod(handle, m)}
+					{generateId}
+				>
+					{#snippet top()}
+						{#if canScan}<ScanReceipt {scanner} />{/if}
+					{/snippet}
+				</ExpenseForm>
+			{/key}
+		</div>
+		{#if scanner.isReading}<ScanProgress onCancel={() => scanner.cancel()} />{/if}
 	{:else}
 		<LoadingScreen />
 	{/if}
@@ -114,6 +133,10 @@
 {/if}
 
 <style>
+	.form-host {
+		display: contents;
+	}
+
 	.discard-note {
 		margin: 4px 0 16px;
 		font-size: 14px;
