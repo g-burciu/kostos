@@ -14,7 +14,9 @@ expense form. See `README.md` for versions and `docs/` for the original document
   releases stays easy. Follow the style of the surrounding code.
 - Don't change how expenses are stored or synced. Going back to the original image must always work.
 - Photos are read on the phone and never uploaded. Everything OCR needs is served by our own server.
-- Leave the two Cloudflare workflows (`release.yml`, `release-legacy.yml`) disabled in GitHub's settings.
+- The two Cloudflare workflows (`release.yml`, `release-legacy.yml`) and the test for them were deleted on purpose. If merging
+  a new Kostos release brings them back, delete them again.
+- The Docker image is built for x86 (`linux/amd64`) only, to keep releases fast.
 
 ## Versions
 
