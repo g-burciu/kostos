@@ -3,6 +3,7 @@
 	import { beforeNavigate, pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import BottomSheet from './BottomSheet.svelte';
+	import CardOwnerSheet from './CardOwnerSheet.svelte';
 	import ExpenseForm from './ExpenseForm.svelte';
 	import LoadingScreen from './LoadingScreen.svelte';
 	import PageSheet from './PageSheet.svelte';
@@ -12,6 +13,7 @@
 	import { getCurrentMember } from '$lib/storage';
 	import { todayDay } from '$lib/recurring';
 	import { addCategory, addExpense, addPaymentMethod, generateId, updateExpense } from '$lib/sync/doc';
+	import { addCard, readStoreNames, saveStoreName } from '$lib/sync/receipt-memory';
 	import { saveRepeat } from '$lib/sync/recurring';
 	import { useRoom } from '$lib/sync/useRoom.svelte';
 	import type { Category, Expense, PaymentMethodItem, RepeatFrequency } from '$lib/types';
@@ -40,7 +42,11 @@
 	let isConfirmingDiscard = $state(false);
 	let isLeaving = false;
 
-	const scanner = new ReceiptScanner();
+	const scanner = new ReceiptScanner(() => ({
+		cards: room.cards,
+		storeNames: readStoreNames(handle),
+		memberIds: members.map((m) => m.id)
+	}));
 	onDestroy(() => scanner.cancel());
 	// not once something is typed, so a scan never replaces it
 	const canScan = $derived(scanner.isAvailable && (!hasInput || scanner.prefill !== null));
@@ -52,6 +58,9 @@
 			const withRepeat = saveRepeat(handle, { ...expense, recurrenceId: saved?.recurrenceId }, repeat, todayDay());
 			if (saved) updateExpense(handle, withRepeat);
 			else addExpense(handle, withRepeat);
+			const { card, store } = scanner.learnFrom(expense);
+			if (card) addCard(handle, card);
+			if (store) saveStoreName(handle, store.key, store.name);
 		});
 		await handle.persistence?.flush();
 		close();
@@ -121,6 +130,18 @@
 		<LoadingScreen />
 	{/if}
 </PageSheet>
+
+{#if scanner.question}
+	<CardOwnerSheet
+		digits={scanner.question.digits}
+		{members}
+		{currentMemberId}
+		note="{scanner.question.isClear ? '' : 'The digits were hard to read, so compare them with the receipt. '}Your answer is remembered for the whole group once you save the expense."
+		closeLabel="Not now"
+		onPick={(memberId) => scanner.answer(memberId)}
+		onclose={() => scanner.answer(null)}
+	/>
+{/if}
 
 {#if isConfirmingDiscard}
 	<BottomSheet title="Discard this expense?" onclose={() => (isConfirmingDiscard = false)}>

@@ -122,7 +122,7 @@
 			return [
 				{
 					id: generateId(),
-					memberId: currentMemberId ?? members[0]?.id ?? '',
+					memberId: prefill?.payerId ?? currentMemberId ?? members[0]?.id ?? '',
 					amount: ''
 				}
 			];
@@ -176,11 +176,9 @@
 		hasInput = amountInput.trim() !== '' || title.trim() !== '' || notes.trim() !== '';
 	});
 	// what the scan wasn't sure about, until the user changes it
-	const scanned = untrack(() => ({ amount: amountInput, date: dateStr, title }));
-	const toCheck = $derived.by(() => {
-		const now = { amount: amountInput, date: dateStr, title };
-		return (prefill?.unsure ?? []).filter((field) => now[field] === scanned[field]);
-	});
+	const checkable = $derived({ amount: amountInput, date: dateStr, title, payer: payers.map((p) => p.memberId).join() });
+	const scanned = untrack(() => checkable);
+	const toCheck = $derived((prefill?.unsure ?? []).filter((field) => checkable[field] === scanned[field]));
 	let repeat = $state<RepeatFrequency | null>(untrack(() => initialRepeat));
 	// a frequency change starts a new rule from this expense's date
 	const repeatStartDay = $derived(repeat === initialRepeat && ruleStartDay ? ruleStartDay : dateStr);
@@ -668,13 +666,14 @@
 		class:check-amount={toCheck.includes('amount')}
 		class:check-date={toCheck.includes('date')}
 		class:check-title={toCheck.includes('title')}
+		class:check-payer={toCheck.includes('payer')}
 		onsubmit={handleSubmit}
 	>
 		<div class="scroll">
 			{@render top?.()}
 			{#if toCheck.length > 0}
 				<p class="check-note" role="status">
-					Please check: {toCheck.map((field) => ({ amount: 'amount', date: 'date', title: 'store' })[field]).join(', ')}
+					Please check: {toCheck.map((field) => ({ amount: 'amount', date: 'date', title: 'store', payer: 'payer' })[field]).join(', ')}
 				</p>
 			{/if}
 			{#if saveFailure}
@@ -946,6 +945,7 @@
 		border-bottom-color: var(--owe);
 	}
 
+	.check-payer :global(.field-card),
 	.check-date :global(.detail-cell:first-child),
 	.check-title .title-input {
 		box-shadow: inset 0 0 0 2px var(--owe);

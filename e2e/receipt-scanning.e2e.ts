@@ -9,16 +9,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { photo, readingDone, RECEIPT, scan } from './receipt-helpers';
 
 const PORT = 18_754;
 const BASE = `http://127.0.0.1:${PORT}`;
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1';
-
-const RECEIPT = [
-	['REWE Markt GmbH'], ['Musterstraße 12'], ['12345 Musterstadt'], ['', 'EUR'], ['BIO MILCH', '1,19 A'], ['BROT', '2,49 A'],
-	['GEMÜSE', '7,95 A'], ['Zwischensumme', '11,63'], ['SUMME', '11,63'], ['Geg. Mastercard', '11,63'], ['Kundenbeleg'],
-	['Datum: 24.03.2026', '14:32 Uhr'], ['Karte ************1234'], ['Netto', '10,87'], ['MwSt 7%', '0,76'], ['Vielen Dank']
-];
 
 // a weak label for the total, no date, and a store that isn't on the list
 const UNSURE = [['Backstube Sonne'], ['BROT', '3,68 A'], ['KUCHEN', '7,95 A'], ['Betrag', '11,63'], ['Vielen Dank']];
@@ -82,51 +77,22 @@ async function openScanning(): Promise<Page> {
 	return page;
 }
 
-async function photo(page: Page, receipt: string[][]) {
-	const base64 = await page.evaluate((rows) => {
-		const canvas = document.createElement('canvas');
-		[canvas.width, canvas.height] = [1200, 1600];
-		const c = canvas.getContext('2d')!;
-		c.fillStyle = '#777';
-		c.fillRect(0, 0, 1200, 1600);
-		c.translate(600, 800);
-		c.rotate(0.03);
-		c.fillStyle = '#f7f5f0';
-		c.fillRect(-430, -700, 860, 1400);
-		c.fillStyle = '#222';
-		c.font = '38px "Courier New", monospace';
-		rows.forEach(([left, right], i) => {
-			c.textAlign = 'left';
-			c.fillText(left, -390, -600 + i * 78);
-			c.textAlign = 'right';
-			if (right) c.fillText(right, 390, -600 + i * 78);
-		});
-		return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
-	}, receipt);
-	return { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') };
-}
-
 const amount = (page: Page) => page.locator('[aria-label="Amount, accepts math expressions"]');
 const title = (page: Page) => page.getByLabel('What for?', { exact: true });
 const scanButton = (page: Page) => page.locator('.scan-btn');
-const readingDone = (page: Page) => page.getByText('Reading receipt…').waitFor({ state: 'detached', timeout: 45_000 });
 
 async function openForm(page: Page): Promise<void> {
 	await page.goto(`${BASE}/p/DEMO/add`);
 	await amount(page).waitFor();
 }
 
-async function scan(page: Page, receipt: string[][]): Promise<void> {
-	await page.locator('input[capture]').setInputFiles(await photo(page, receipt));
-	await page.getByText('Reading receipt…').waitFor();
-	await readingDone(page);
-}
-
+/** Everything but the payer: the card isn't known in the demo group. */
 async function expectClearScan(page: Page): Promise<void> {
+	await page.getByRole('dialog', { name: 'Whose card ends in 1234?' }).getByRole('button', { name: 'Not now' }).click();
 	await expect.poll(() => amount(page).inputValue()).toBe('11.63');
 	expect(await title(page).inputValue()).toBe('REWE');
 	expect(await page.locator('.detail-cell').first().getAttribute('aria-label')).toMatch(/24|Mar/);
-	expect(await page.locator('.check-note').count()).toBe(0);
+	expect((await page.locator('.check-note').textContent())?.trim()).toBe('Please check: payer');
 }
 
 async function openDemo(): Promise<Page> {
@@ -250,11 +216,11 @@ describe('receipt scanning', () => {
 		await scanButton(page).waitFor();
 
 		await scan(page, UNSURE);
-		await page.getByText('Please check: amount, date, store').waitFor();
+		await page.getByText('Please check: amount, date, store, payer').waitFor();
 		expect(await amount(page).inputValue()).toBe('11.63');
 		await page.screenshot({ path: `${SHOTS}/unsure.png` });
 		await title(page).fill('Bakery');
-		await page.getByText(/^Please check: amount, date$/).waitFor();
+		await page.getByText(/^\s*Please check: amount, date, payer\s*$/).waitFor();
 		expect(await scanButton(page).textContent()).toContain('Scan again');
 
 		await scan(page, RECEIPT);

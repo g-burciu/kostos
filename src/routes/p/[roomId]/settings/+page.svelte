@@ -19,6 +19,7 @@
 	import SettingsRow from '$lib/components/SettingsRow.svelte';
 	import SplitDefaultOptions from '$lib/components/SplitDefaultOptions.svelte';
 	import TabBar from '$lib/components/TabBar.svelte';
+	import { isOcrSaved } from '$lib/receipt/offline';
 	import { backupFile, saveFile, spreadsheetFile } from '$lib/io/exportFiles';
 	import { plural } from '$lib/plural';
 	import { SPLIT_DEFAULT_LABELS } from '$lib/split-default';
@@ -48,6 +49,8 @@
 	let lastAddedName = $state('');
 	let signingOut = $state(false);
 	let themeLabel = $state(THEME_LABELS[getTheme()]);
+	let canScan = $state(false);
+	isOcrSaved().then((saved) => (canScan = saved)).catch(() => undefined);
 
 	// a local copy so claiming a member shows at once; localStorage reads aren't reactive
 	let currentMemberId = $state<string | null>(null);
@@ -253,6 +256,11 @@
 				<SettingsRow title="Trips" value={String(project.trips.length)} href="/p/{roomId}/settings/trips">
 					{#snippet icon()}<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" /><path d="M9 3v15M15 6v15" />{/snippet}
 				</SettingsRow>
+				{#if canScan || room.cards.length > 0}
+					<SettingsRow title="Cards" value={String(room.cards.filter((c) => room.membersById.has(c.memberId)).length)} href="/p/{roomId}/settings/cards">
+						{#snippet icon()}<rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" />{/snippet}
+					</SettingsRow>
+				{/if}
 				{#if room.repeating.length > 0}
 					<SettingsRow title="Repeating expenses" value={String(room.repeating.length)} href="/p/{roomId}/settings/repeating">
 						{#snippet icon()}<path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" />{/snippet}

@@ -19,6 +19,7 @@ import {
 	readProject,
 	type RoomHandle
 } from './doc';
+import { readCards, type ReceiptCard } from './receipt-memory';
 import { readRules } from './recurring';
 import { LOCAL_STATUS, type SyncStatus } from './status';
 import { REMOTE_ORIGIN, type LocalState } from './persistence';
@@ -45,6 +46,7 @@ export class RoomState {
 	expenses = $state<Expense[]>([]);
 	activity = $state<ActivityEvent[]>([]);
 	rules = $state<RecurringRule[]>([]);
+	cards = $state<ReceiptCard[]>([]);
 	sync = $state<SyncStatus>(LOCAL_STATUS);
 	local = $state<LocalState | null>(null);
 	conflicts = $state<ReturnType<typeof readExpenseConflicts>>([]);
@@ -110,6 +112,7 @@ export class RoomState {
 		this.expenses = readExpenses(this.handle);
 		this.activity = readActivity(this.handle);
 		this.rules = readRules(this.handle);
+		this.cards = readCards(this.handle);
 		this.conflicts = readExpenseConflicts(this.handle);
 	};
 
