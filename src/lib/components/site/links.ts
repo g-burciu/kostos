@@ -1,4 +1,4 @@
-export const SOURCE_URL = 'https://github.com/shynewt/kostos';
+export const SOURCE_URL = 'https://github.com/g-burciu/kostos';
 
 /** The public pages, linked from every page's footer so visitors and crawlers can reach each one. */
 export const GUIDE_LINKS: { href: string; label: string }[] = [

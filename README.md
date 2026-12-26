@@ -7,14 +7,17 @@
 
 ## Why this fork exists
 
-To add receipt scanning for our own household: take a photo of a German or English receipt, check the pre-filled total, date, store and payer, and save the expense. The photo will be read on the phone itself and never uploaded.
+To add receipt scanning for our own household: take a photo of a German or English receipt, check the pre-filled total, date, store and payer, and save the expense. The photo is read on the phone itself and never uploaded.
 
-**Status:** scanning is planned and not included yet.
+**To use it:** download the scanning files once under Settings → Receipt scanning (about 55 MB on iPhone, 70 MB on Android). After that, a new expense has a "Scan receipt" button, which also works offline.
+
+**Status:** works on Android. Not tested on an iPhone yet.
 
 ## Changes from the original
 
 | Version | Based on | Changes |
 | --- | --- | --- |
+| 3.7.101 (2026-12-26) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | Receipt scanning as an optional download. The payer is found from the card's last digits, which the group shares under Settings → Cards. A new expense with the same amount and date as another gets a note. The server sends cross-origin isolation headers. |
 | 3.7.100 (2026-12-26) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | None, only published from this repo |
 
 Versions keep the major and minor number of the Kostos release they're based on, with a patch number from 100 up.
@@ -26,7 +29,7 @@ For features, screenshots and how the encryption and sync work, see the [origina
 ```yaml
 services:
   kostos:
-    image: ghcr.io/g-burciu/kostos:3.7.100
+    image: ghcr.io/g-burciu/kostos:3.7.101
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
@@ -60,5 +63,7 @@ git merge v3.8.0   # the release to merge
 ## Credits and license
 
 Kostos is created by [shynewt](https://github.com/shynewt) and its contributors. Please don't report problems with this fork to them, unless they also happen in the original app.
+
+Scanning uses [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and its models (Apache-2.0), [OpenCV.js](https://github.com/TechStark/opencv-js) (Apache-2.0) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
 
 Like the original, this fork is licensed under AGPL-3.0-only, see [LICENSE](LICENSE). This repository holds its complete source code.
