@@ -41,7 +41,14 @@ const MIME = {
 	'.woff2': 'font/woff2',
 	'.txt': 'text/plain; charset=utf-8',
 	'.webmanifest': 'application/manifest+json',
-	'.map': 'application/json'
+	'.map': 'application/json',
+	'.wasm': 'application/wasm'
+};
+
+// cross-origin isolation, which lets receipt scanning use several threads
+const ISOLATION_HEADERS = {
+	'Cross-Origin-Opener-Policy': 'same-origin',
+	'Cross-Origin-Embedder-Policy': 'require-corp'
 };
 
 // malformed escapes like /%ZZ throw URIError; callers treat null as a bad request
@@ -67,6 +74,7 @@ function serveFile(filePath, res, extraHeaders = {}) {
 	res.writeHead(200, {
 		'Content-Type': type,
 		'Cache-Control': cacheControlFor(relative(BUILD_DIR, filePath).split(sep).join('/')),
+		...ISOLATION_HEADERS,
 		...extraHeaders
 	});
 	createReadStream(filePath).pipe(res);

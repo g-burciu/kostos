@@ -50,7 +50,18 @@ export default defineConfig({
 			workbox: {
 				globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2}'],
 				// link preview cards are for chat apps' servers, not worth storing on every phone
-				globIgnores: ['**/og-*.png'],
+				// receipt scanning is an optional download (src/lib/receipt/offline.ts)
+				globIgnores: ['**/og-*.png', '**/ocr/**'],
+				runtimeCaching: [
+					{
+						// copied into the service worker as text, so these functions can't use anything from outside.
+						// 'reload' marks the download itself, which must reach the server
+						urlPattern: ({ url, request, sameOrigin }) =>
+							sameOrigin && url.pathname.startsWith('/ocr/') && url.pathname !== '/ocr/files.json' && request.cache !== 'reload',
+						handler: async ({ request }) =>
+							(await caches.match(request.url, { cacheName: 'receipt-scanning', ignoreVary: true })) ?? fetch(request)
+					}
+				],
 				// drop precaches from older builds so a stale SW can't keep serving dead
 				// CSS/JS chunk names (the pre-refactor "unstyled on mobile" bug). No
 				// clientsClaim: with precaching it would hand the live old page to the new

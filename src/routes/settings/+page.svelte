@@ -2,6 +2,8 @@
 	import { version } from '$app/environment';
 	import AppearanceControls from '$lib/components/AppearanceControls.svelte';
 	import ScreenAppBar from '$lib/components/ScreenAppBar.svelte';
+	import SettingsGroup from '$lib/components/SettingsGroup.svelte';
+	import SettingsRow from '$lib/components/SettingsRow.svelte';
 </script>
 
 <svelte:head>
@@ -16,6 +18,9 @@
 			<div class="eyebrow">Appearance</div>
 			<AppearanceControls />
 		</section>
+		<SettingsGroup>
+			<SettingsRow title="Receipt scanning" href="/settings/receipt-scanning" />
+		</SettingsGroup>
 		<p class="version">Kostos v{version}</p>
 	</div>
 </div>

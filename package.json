@@ -6,6 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
+		"prebuild": "node scripts/build-ocr.js",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
@@ -25,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "^4.20260521.1",
+		"@paddleocr/paddleocr-js": "0.4.2",
 		"@sveltejs/adapter-static": "^3.0.10",
 		"@sveltejs/kit": "^2.57.0",
 		"@sveltejs/vite-plugin-svelte": "^7.0.0",
@@ -32,6 +34,7 @@
 		"@types/qrcode": "^1.5.6",
 		"@types/ws": "^8.18.1",
 		"@vite-pwa/sveltekit": "^1.1.0",
+		"onnxruntime-web": "1.24.3",
 		"playwright": "^1.60.0",
 		"svelte": "^5.55.2",
 		"svelte-check": "^4.4.6",

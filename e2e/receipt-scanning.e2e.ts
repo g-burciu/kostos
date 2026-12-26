@@ -1,0 +1,175 @@
+/* Receipt scanning in a real browser: the optional download, a made-up receipt, and the same again
+ * with the server stopped. Needs `npm run build` first. Set PLAYWRIGHT_CHROMIUM_PATH to use a
+ * Chromium other than the one Playwright downloaded. */
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+const PORT = 18_754;
+const BASE = `http://127.0.0.1:${PORT}`;
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1';
+
+const RECEIPT = [
+	['REWE Markt GmbH'], ['Musterstraße 12'], ['12345 Musterstadt'], ['', 'EUR'], ['BIO MILCH', '1,19 A'], ['BROT', '2,49 A'],
+	['GEMÜSE', '7,95 A'], ['Zwischensumme', '11,63'], ['SUMME', '11,63'], ['Geg. Mastercard', '11,63'], ['Kundenbeleg'],
+	['Datum: 24.03.2026', '14:32 Uhr'], ['Karte ************1234'], ['Netto', '10,87'], ['MwSt 7%', '0,76'], ['Vielen Dank']
+];
+
+let server: ChildProcess;
+let browser: Browser;
+let context: BrowserContext;
+let requests: string[];
+
+async function startServer(): Promise<void> {
+	server = spawn(process.execPath, [fileURLToPath(new URL('../scripts/serve.js', import.meta.url))], {
+		env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1' },
+		stdio: ['ignore', 'pipe', 'pipe']
+	});
+	await new Promise<void>((resolve, reject) => {
+		server.stdout!.on('data', (chunk: Buffer) => {
+			if (/listening/i.test(chunk.toString())) resolve();
+		});
+		server.once('exit', (code) => reject(new Error(`serve.js exited with ${code}`)));
+	});
+}
+
+async function stopServer(): Promise<void> {
+	const exited = new Promise((resolve) => server.once('exit', resolve));
+	server.kill();
+	await exited;
+	await expect(fetch(BASE)).rejects.toThrow();
+}
+
+beforeAll(async () => {
+	if (!existsSync(fileURLToPath(new URL('../build/ocr/files.json', import.meta.url)))) {
+		throw new Error('no production build; run `npm run build` before `npm run test:e2e`');
+	}
+	browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined });
+});
+
+afterAll(() => browser?.close());
+
+beforeEach(startServer);
+
+afterEach(async () => {
+	await context?.close();
+	server?.kill();
+});
+
+async function openContext(userAgent?: string): Promise<void> {
+	context = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent });
+	requests = [];
+	context.on('request', (r) => {
+		if (/^https?:/.test(r.url())) requests.push(r.url());
+	});
+}
+
+/** Opens the settings page the way a returning user does, with the service worker in control. */
+async function openScanning(): Promise<Page> {
+	const page = await context.newPage();
+	await page.goto(`${BASE}/settings/receipt-scanning`);
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) await page.reload();
+	return page;
+}
+
+async function photo(page: Page) {
+	const base64 = await page.evaluate((rows) => {
+		const canvas = document.createElement('canvas');
+		[canvas.width, canvas.height] = [1200, 1600];
+		const c = canvas.getContext('2d')!;
+		c.fillStyle = '#777';
+		c.fillRect(0, 0, 1200, 1600);
+		c.translate(600, 800);
+		c.rotate(0.03);
+		c.fillStyle = '#f7f5f0';
+		c.fillRect(-430, -700, 860, 1400);
+		c.fillStyle = '#222';
+		c.font = '38px "Courier New", monospace';
+		rows.forEach(([left, right], i) => {
+			c.textAlign = 'left';
+			c.fillText(left, -390, -600 + i * 78);
+			c.textAlign = 'right';
+			if (right) c.fillText(right, 390, -600 + i * 78);
+		});
+		return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+	}, RECEIPT);
+	return { name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(base64, 'base64') };
+}
+
+async function expectScan(page: Page): Promise<void> {
+	await page.locator('input[type=file]').setInputFiles(await photo(page));
+	await page.locator('.fields').waitFor({ timeout: 45_000 });
+	expect((await page.locator('.fields dd').allTextContents()).map((t) => t.trim())).toEqual(['€11.63', '2026-03-24', 'REWE', 'ends in 1234']);
+	console.log(await page.locator('.timing').textContent());
+}
+
+const savedFiles = (page: Page) =>
+	page.evaluate(async () => (await (await caches.open('receipt-scanning')).keys()).map((r) => new URL(r.url).pathname));
+const downloadButton = (page: Page) => page.getByRole('button', { name: /^Download \(\d+ MB\)$/ });
+
+describe('receipt scanning', () => {
+	for (const [name, userAgent, wasm] of [
+		['most phones', undefined, 'jsep.wasm'],
+		['an iPhone', IPHONE, 'threaded.wasm']
+	] as const) {
+		it(`downloads once and then reads a receipt without a server, as on ${name}`, async () => {
+			await openContext(userAgent);
+			let page = await openScanning();
+			expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+			await downloadButton(page).click();
+			await page.getByText('Ready, also offline').waitFor({ timeout: 30_000 });
+			const runtimes = (await savedFiles(page)).filter((f) => f.endsWith('.wasm'));
+			expect(runtimes).toHaveLength(1);
+			expect(runtimes[0].endsWith(wasm)).toBe(true);
+			await page.close();
+
+			await stopServer();
+			page = await context.newPage();
+			await page.goto(`${BASE}/settings/receipt-scanning`);
+			await page.getByText('Ready, also offline').waitFor();
+			expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+			await expectScan(page);
+			expect(requests.filter((url) => !url.startsWith(BASE))).toEqual([]);
+		});
+	}
+
+	it('downloads nothing for people who do not scan', async () => {
+		await openContext();
+		const page = await openScanning();
+		await downloadButton(page).waitFor();
+		const cached = await page.evaluate(async () => {
+			const names = await caches.keys();
+			const all = await Promise.all(names.map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)));
+			return all.flat();
+		});
+		expect(cached.length).toBeGreaterThan(20);
+		expect(cached.filter((url) => url.includes('/ocr/'))).toEqual([]);
+		expect(requests.filter((url) => url.includes('/ocr/') && !url.endsWith('/ocr/files.json'))).toEqual([]);
+	});
+
+	it('refuses a wrong file, continues the download later, and removes everything', async () => {
+		await openContext();
+		const page = await openScanning();
+		await context.route('**/ocr/models/*rec.tar', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+		await downloadButton(page).click();
+		await page.getByRole('alert').getByText(/damaged or out of date/).waitFor({ timeout: 30_000 });
+		const partly = await savedFiles(page);
+		expect(partly).toContain('/ocr/paddle.js');
+		expect(partly).not.toContain('/ocr/files.json');
+
+		await context.unroute('**/ocr/models/*rec.tar');
+		requests = [];
+		await downloadButton(page).click();
+		await page.getByText('Ready, also offline').waitFor({ timeout: 30_000 });
+		expect(requests.filter((url) => url.endsWith('/ocr/paddle.js'))).toEqual([]);
+		await expectScan(page);
+
+		await page.getByRole('button', { name: 'Remove from this phone' }).click();
+		await downloadButton(page).waitFor();
+		expect(await page.evaluate(() => caches.has('receipt-scanning'))).toBe(false);
+	});
+});

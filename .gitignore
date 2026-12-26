@@ -9,6 +9,8 @@ worker-configuration.d.ts
 /.svelte-kit
 /build
 /dev-dist
+# receipt scanning files, made by scripts/build-ocr.js
+/static/ocr
 
 # OS
 .DS_Store
