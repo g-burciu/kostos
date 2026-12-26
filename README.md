@@ -13,6 +13,8 @@ To add receipt scanning for our own household: take a photo of a German or Engli
 
 **Status:** works on Android. Not tested on an iPhone yet.
 
+This fork is maintained for personal use, so there are no promises about support or updates.
+
 ## Changes from the original
 
 | Version | Based on | Changes |
@@ -23,42 +25,6 @@ To add receipt scanning for our own household: take a photo of a German or Engli
 Versions keep the major and minor number of the Kostos release they're based on, with a patch number from 100 up.
 
 For features, screenshots and how the encryption and sync work, see the [original README](https://github.com/shynewt/kostos/blob/v3.7.0/README.md).
-
-## Self-hosting
-
-```yaml
-services:
-  kostos:
-    image: ghcr.io/g-burciu/kostos:3.7.101
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8080:8080"
-    volumes:
-      - kostos-data:/data
-
-volumes:
-  kostos-data:
-```
-
-Kostos only works over HTTPS (or on `localhost`), so put a reverse proxy with WebSocket support in front of it. The [original instructions](https://github.com/shynewt/kostos/blob/v3.7.0/README.md#self-hosting) apply, with this image name. See also [Running a Kostos server](docs/self-hosting.md).
-
-This fork is maintained for personal use, so there are no promises about support or updates.
-
-## Development
-
-```sh
-npm install
-npm run sync   # in a separate terminal
-npm run dev    # http://localhost:5173
-```
-
-Run `npm run check` and `npm test` before committing. To bring in a new Kostos release:
-
-```sh
-git remote add upstream https://github.com/shynewt/kostos.git   # once
-git fetch upstream --tags
-git merge v3.8.0   # the release to merge
-```
 
 ## Credits and license
 

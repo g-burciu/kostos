@@ -1,6 +1,6 @@
 # Running a Kostos server
 
-Setup is in the [README](../README.md#self-hosting). This page covers what to know once a server is running.
+Setup is in the [original README](https://github.com/shynewt/kostos/blob/v3.7.0/README.md#self-hosting). This page covers what to know once a server is running.
 
 ## How rooms are stored
 

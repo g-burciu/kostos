@@ -25,6 +25,14 @@ dated row to "Changes from the original" in `README.md`.
 
 With the first release that changes the app, point `SOURCE_URL` in `src/lib/components/site/links.ts` to this fork.
 
+To bring in a new Kostos release, on a branch:
+
+```sh
+git remote add upstream https://github.com/shynewt/kostos.git   # once
+git fetch upstream --tags
+git merge v3.8.0   # the release to merge
+```
+
 ## Checks
 
 `npm run check` and `npm test`. For browser tests, run `npm run build`, then `npm run test:e2e`.
