@@ -3,7 +3,7 @@
 import { isOcrSaved } from './offline';
 import type { Expense } from '$lib/types';
 import { toReading, type CardQuestion, type Prefill, type ReceiptMemory } from './prefill';
-import { closeOcr, preloadOcr, scanReceipt } from './scan';
+import { closeOcrWhenIdle, preloadOcr, scanReceipt } from './scan';
 
 export class ReceiptScanner {
 	/** this phone has the scanning files */
@@ -37,8 +37,8 @@ export class ReceiptScanner {
 		this.error = null;
 		this.isReading = true;
 		try {
-			const fields = await scanReceipt(photo);
-			if (attempt !== this.#attempt) return;
+			const fields = await scanReceipt(photo, () => attempt === this.#attempt);
+			if (attempt !== this.#attempt || !fields) return;
 			const reading = toReading(fields, this.#memory());
 			if (reading) {
 				this.prefill = reading.prefill;
@@ -73,10 +73,10 @@ export class ReceiptScanner {
 		};
 	}
 
-	/** Stops reading and frees the memory. */
+	/** Drops the photo being read. The OCR stays loaded for a while, for the next receipt. */
 	cancel(): void {
 		this.#attempt++;
+		closeOcrWhenIdle();
 		this.isReading = false;
-		void closeOcr();
 	}
 }

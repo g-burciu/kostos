@@ -203,6 +203,43 @@ describe('receipt scanning', () => {
 		await page.getByText('11.63').first().waitFor();
 	});
 
+	it('loads the OCR once for several expenses in a row, as on an iPhone', async () => {
+		await openContext(IPHONE);
+		await (await openDemo()).close();
+		const page = await downloadFiles();
+		// 16384 pages are 1 GB; with the runtime's own 4 GB, iOS ran out of memory
+		expect(await page.evaluate(async () => (await fetch('/ocr/runtime/ort-wasm-simd-threaded.mjs')).text())).toContain('initial:256,maximum:16384,');
+		await page.goto(`${BASE}/p/DEMO`);
+		let loads = 0;
+		page.on('worker', (w) => {
+			if (w.url().includes('worker-entry')) loads++;
+		});
+		for (let i = 0; i < 3; i++) {
+			await page.locator('a[href$="/add"]').first().click();
+			await amount(page).waitFor();
+			await scan(page, RECEIPT);
+			await expectClearScan(page);
+			await page.locator('.save-btn').click();
+			await page.locator('.save-btn').waitFor({ state: 'detached' });
+		}
+		expect(loads).toBe(1);
+
+		// a cancelled photo can't be stopped halfway, but must never lead to a second copy in memory
+		await page.locator('a[href$="/add"]').first().click();
+		const receipt = await photo(page, RECEIPT);
+		for (let i = 0; i < 6; i++) {
+			await page.locator('input[capture]').setInputFiles(receipt);
+			await page.getByText('Reading receipt…').waitFor();
+			await page.waitForTimeout(i * 80);
+			await page.getByRole('button', { name: 'Cancel', exact: true }).last().click();
+			await page.getByText('Reading receipt…').waitFor({ state: 'detached' });
+		}
+		expect(await amount(page).inputValue()).toBe('');
+		await scan(page, RECEIPT);
+		await expectClearScan(page);
+		expect(loads).toBe(1);
+	});
+
 	it('highlights what it is unsure about, and never replaces typed text', async () => {
 		await openContext();
 		await (await downloadFiles()).close();

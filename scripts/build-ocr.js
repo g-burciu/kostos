@@ -61,6 +61,16 @@ async function bundleLibrary() {
 	});
 }
 
+/** The runtime reserves 4 GB of address space each time it loads, and after a few times iOS refuses that
+ *  ("RangeError: Out of memory"). A receipt photo needs about 380 MB, so 1 GB leaves plenty of room.
+ *  @param {string} path */
+async function limitMemory(path) {
+	const source = await readFile(path, 'utf8');
+	const parts = source.split('initial:256,maximum:65536,shared:');
+	if (parts.length !== 2) throw new Error('The runtime no longer reserves its memory the expected way');
+	await writeFile(path, parts.join('initial:256,maximum:16384,shared:'));
+}
+
 const workerName = /assets\/worker-entry-[\w-]+\.js/.exec(await readFile(join(paddle, 'index.mjs'), 'utf8'))?.[0];
 if (!workerName) throw new Error('PaddleOCR.js no longer has the expected worker file');
 
@@ -86,6 +96,8 @@ await Promise.all([
 		.filter((f) => f.runtime)
 		.map((f) => copyFile(join(runtime, f.path.replace('runtime/', '')), join(out, f.path)))
 ]);
+
+await limitMemory(join(out, 'runtime/ort-wasm-simd-threaded.mjs'));
 
 // the phone downloads what's on this list, and checks every file against it
 const list = await Promise.all(

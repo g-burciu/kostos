@@ -7,15 +7,36 @@ import { openOcr, type Ocr } from './ocr';
 /** Large enough for small print; more only costs time and memory. */
 const LONGEST_SIDE = 1600;
 
+/** How long the OCR stays loaded after an expense, in case there's another receipt. */
+const IDLE_MS = 3 * 60_000;
+
 let ocr: Promise<Ocr> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+let lastTask: Promise<unknown> = Promise.resolve();
+
+/** Loading, reading and closing happen one after the other. PaddleOCR.js can't stop halfway through a photo,
+ *  so a second copy would be loaded next to the busy one, and an iPhone closes the page after a few of those. */
+function inTurn<T>(task: () => Promise<T>): Promise<T> {
+	const result = lastTask.then(task);
+	lastTask = result.catch(() => undefined);
+	return result;
+}
 
 /** Kept loaded between photos, but never twice, because phones have little memory to spare. */
 function loadedOcr(): Promise<Ocr> {
+	clearTimeout(idleTimer);
 	return (ocr ??= openOcr());
 }
 
-/** Frees the memory. Call this when the user leaves the screen. */
-export async function closeOcr(): Promise<void> {
+/** Frees the memory a while after the user leaves the screen. Not right away: loading it for every
+ *  expense takes time, and iOS runs out of memory when that happens often. */
+export function closeOcrWhenIdle(): void {
+	clearTimeout(idleTimer);
+	idleTimer = setTimeout(() => void inTurn(closeOcr), IDLE_MS);
+}
+
+async function closeOcr(): Promise<void> {
+	clearTimeout(idleTimer);
 	const open = ocr;
 	ocr = null;
 	await open?.then((o) => o.close()).catch(() => undefined);
@@ -42,13 +63,19 @@ export function localDay(now = new Date()): string {
 /** Loads ahead of the photo. Not on iPhones, which need their memory for the camera. */
 export function preloadOcr(): void {
 	// a failure shows up when the photo is read
-	if (!needsCpuRuntime()) loadedOcr().catch(() => undefined);
+	if (!needsCpuRuntime()) inTurn(loadedOcr).catch(() => undefined);
 }
 
-export async function scanReceipt(photo: Blob): Promise<Extracted> {
+/** Null if the photo is no longer wanted by the time it would be read. */
+export function scanReceipt(photo: Blob, isWanted: () => boolean): Promise<Extracted | null> {
+	return inTurn(() => (isWanted() ? readReceipt(photo, isWanted) : Promise.resolve(null)));
+}
+
+async function readReceipt(photo: Blob, isWanted: () => boolean): Promise<Extracted | null> {
 	try {
 		const image = await toCanvas(photo);
 		const engine = await loadedOcr();
+		if (!isWanted()) return null;
 		return extract(await engine.read(image), localDay());
 	} catch (error) {
 		// a failed engine isn't worth keeping; the next photo starts a new one
