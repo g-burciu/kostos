@@ -59,7 +59,7 @@
 		/** Read from a receipt. Unlike `initial`, the group's defaults still apply. */
 		prefill?: Prefill | null;
 		/** shown above the amount */
-		top?: Snippet;
+		titleActions?: Snippet;
 		/** The group's expenses, used to guess a category from the description. */
 		expenses?: Expense[];
 		/** the frequency of the active repeating rule this expense belongs to */
@@ -83,7 +83,7 @@
 		mode,
 		initial,
 		prefill = null,
-		top,
+		titleActions,
 		expenses = [],
 		initialRepeat = null,
 		ruleStartDay,
@@ -687,7 +687,6 @@
 		onsubmit={handleSubmit}
 	>
 		<div class="scroll">
-			{@render top?.()}
 			{#if toCheck.length > 0}
 				<p class="check-note" role="status">
 					Please check: {toCheck.map((field) => ({ amount: 'amount', date: 'date', title: 'store', payer: 'payer' })[field]).join(', ')}
@@ -696,6 +695,36 @@
 			{#if saveFailure}
 				<p class="save-failure" role="alert" transition:slide={{ duration: reducedMotion ? 0 : 180 }}>{saveFailure}</p>
 			{/if}
+			<div class="title-field">
+				<div class="title-row">
+					<input
+						id="expense-title"
+						class="input title-input"
+						bind:value={title}
+						placeholder={kind === 'income' ? 'What for? Refund, deposit…' : 'What for? Dinner, taxi…'}
+						aria-label="What for?"
+						autocomplete="off"
+						enterkeyhint="done"
+					/>
+					{@render titleActions?.()}
+					{#if seed?.notes}
+						<!-- only to change a note that's already there -->
+					<button
+						type="button"
+						class="note-btn"
+						class:is-set={notes.trim() !== ''}
+						class:is-open={openDetailPanel === 'note'}
+						aria-label={notes.trim() ? `Note: ${notes.trim()}` : 'Add a note'}
+						aria-haspopup="dialog"
+						title="Note"
+						onclick={() => (openDetailPanel = openDetailPanel === 'note' ? null : 'note')}
+					>
+						<svg class="note-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+					</button>
+					{/if}
+				</div>
+			</div>
+
 			<AmountField
 				bind:value={amountInput}
 				cents={amountCents}
@@ -703,6 +732,7 @@
 				{currency}
 				{isExpression}
 				invalid={amountInvalid && shownProblem !== null}
+				isBoxed
 				onPickCurrency={() => (currencyOpen = true)}
 			/>
 			{#if amountParsed.rounded}
@@ -788,32 +818,6 @@
 					</div>
 				</div>
 			{/if}
-
-			<div class="title-field">
-				<div class="title-row">
-					<input
-						id="expense-title"
-						class="input title-input"
-						bind:value={title}
-						placeholder={kind === 'income' ? 'What for? Refund, deposit…' : 'What for? Dinner, taxi…'}
-						aria-label="What for?"
-						autocomplete="off"
-						enterkeyhint="done"
-					/>
-					<button
-						type="button"
-						class="note-btn"
-						class:is-set={notes.trim() !== ''}
-						class:is-open={openDetailPanel === 'note'}
-						aria-label={notes.trim() ? `Note: ${notes.trim()}` : 'Add a note'}
-						aria-haspopup="dialog"
-						title="Note"
-						onclick={() => (openDetailPanel = openDetailPanel === 'note' ? null : 'note')}
-					>
-						<svg class="note-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
-					</button>
-				</div>
-			</div>
 
 			<ExpenseDetails
 				categories={project.categories}
@@ -949,7 +953,7 @@
 	}
 
 	.form-body .scroll {
-		padding-bottom: 28px;
+		padding-bottom: 12px;
 	}
 
 	.check-note {
@@ -960,10 +964,7 @@
 		color: var(--owe);
 	}
 
-	.check-amount :global(.amount-input) {
-		border-bottom-color: var(--owe);
-	}
-
+	.check-amount :global(.amount-input),
 	.check-payer :global(.field-card),
 	.check-date :global(.detail-cell:first-child),
 	.check-title .title-input {
@@ -1156,28 +1157,30 @@
 
 	.title-field {
 		display: block;
-		margin: 16px 0 12px;
+		margin: 4px 0 8px;
 	}
 
 	.title-row {
-		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 
 	.title-input {
-		font-size: 17px;
+		font-size: 16px;
 		font-weight: 600;
-		padding: 16px 64px 16px 16px;
+		flex: 1 1 0;
+		min-width: 0;
+		height: 50px;
+		padding: 0 14px;
 	}
 
 	.note-btn {
-		position: absolute;
-		top: 50%;
-		right: 8px;
-		translate: 0 -50%;
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 44px;
-		height: 44px;
+		height: 50px;
 		padding: 0;
 		border: 1px dashed var(--line-2);
 		border-radius: 12px;

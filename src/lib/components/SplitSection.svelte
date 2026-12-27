@@ -233,7 +233,7 @@
 		{/each}
 	</div>
 
-	<hr class="hairline" style="margin: 14px 0 12px;" />
+	<hr class="hairline sum-line" />
 	<div class="row between sanity">
 		<div class="row gap-6">
 			<span class="dim mono">SUM</span>
@@ -585,6 +585,37 @@
 
 		.share-value {
 			width: 30px;
+		}
+	}
+
+	.sum-line {
+		margin: 14px 0 12px;
+	}
+
+	/* a short phone: two people still fit without scrolling */
+	@media (max-height: 720px) {
+		.split-card {
+			padding-block: 12px;
+		}
+
+		.split-tab-sub {
+			display: none;
+		}
+
+		.split-tabs {
+			margin-bottom: 6px;
+		}
+
+		.member-list {
+			gap: 0;
+		}
+
+		.member-row {
+			min-height: 42px;
+		}
+
+		.sum-line {
+			margin: 6px 0 8px;
 		}
 	}
 

@@ -74,7 +74,7 @@
 	}
 </script>
 
-<div class="card field-card">
+<div class="card field-card" class:is-single={!isMulti}>
 	{#if !isMulti}
 		{@const single = payers[0]}
 		{@const payerMember = members.find((m) => m.id === single?.memberId)}
@@ -152,7 +152,7 @@
 </div>
 
 {#snippet addPayerButton()}
-	<button type="button" class="add-payer-btn" aria-haspopup="dialog" onclick={() => (picking = 'new')}>
+	<button type="button" class="add-payer-btn" aria-haspopup="dialog" aria-label="Add another {words.role}" onclick={() => (picking = 'new')}>
 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
 		<span>Add another {words.role}</span>
 	</button>
@@ -371,6 +371,43 @@
 		font-weight: 600;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
+	}
+
+	/* one payer, the usual case, takes a single line */
+	.is-single {
+		display: flex;
+		align-items: stretch;
+	}
+
+	.is-single .field {
+		padding: 6px 12px;
+	}
+
+	.is-single .field-button {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.is-single .field-value-static {
+		padding-top: 2px;
+	}
+
+	.is-single .add-payer-btn {
+		flex: none;
+		width: 48px;
+		margin: -4px -4px -4px 0;
+		border-top: 0;
+		border-left: 1px solid var(--line);
+		border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0;
+	}
+
+	.is-single .add-payer-btn span {
+		display: none;
+	}
+
+	.is-single .add-payer-btn svg {
+		width: 18px;
+		height: 18px;
 	}
 
 	.add-payer-btn:active {

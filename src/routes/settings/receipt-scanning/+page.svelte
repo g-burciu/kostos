@@ -64,7 +64,7 @@
 					{#if needsReopen}
 						Saved. Close the app and open it once more before you use it offline.
 					{:else}
-						Ready, also offline. Uses {megabytes(status.bytes)} MB. Tap “Scan receipt” when you add an expense.
+						Ready, also offline. Uses {megabytes(status.bytes)} MB. Tap the camera when you add an expense.
 					{/if}
 				</p>
 				{#if status.state === 'outdated'}

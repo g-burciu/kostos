@@ -248,9 +248,10 @@ describe('receipt scanning', () => {
 		await scanButton(page).waitFor();
 		await page.screenshot({ path: `${SHOTS}/start.png` });
 		await title(page).fill('Typed');
-		await scanButton(page).waitFor({ state: 'detached' });
+		const camera = page.getByLabel('Scan receipt');
+		await expect.poll(() => camera.isDisabled()).toBe(true);
 		await title(page).fill('');
-		await scanButton(page).waitFor();
+		await expect.poll(() => camera.isDisabled()).toBe(false);
 
 		await scan(page, UNSURE);
 		await page.getByText('Please check: amount, date, store, payer').waitFor();
@@ -258,7 +259,7 @@ describe('receipt scanning', () => {
 		await page.screenshot({ path: `${SHOTS}/unsure.png` });
 		await title(page).fill('Bakery');
 		await page.getByText(/^\s*Please check: amount, date, payer\s*$/).waitFor();
-		expect(await scanButton(page).textContent()).toContain('Scan again');
+		expect(await page.getByLabel('Scan again').isEnabled()).toBe(true);
 
 		await scan(page, RECEIPT);
 		await expectClearScan(page);

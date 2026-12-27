@@ -385,12 +385,9 @@ describe('category and note', () => {
 		expect(await categoryChip().getAttribute('aria-label')).toBe('Choose a category');
 	});
 
-	it('adds a note from the button beside the description', async () => {
+	it('has no note button on a new expense', async () => {
 		await openAddForm();
-		await page.getByRole('button', { name: 'Add a note' }).click();
-		await page.getByRole('dialog', { name: 'Note' }).getByRole('textbox').fill('Paid at the door');
-		await page.getByRole('button', { name: 'Done' }).click();
-		await expect.poll(() => page.getByRole('button', { name: 'Note: Paid at the door' }).count()).toBe(1);
+		expect(await page.locator('.note-btn').count()).toBe(0);
 	});
 });
 

@@ -12,14 +12,16 @@
 		invalid?: boolean;
 		/** turns the symbol into a button that opens the currency list */
 		onPickCurrency?: () => void;
+		/** a normal text field instead of the large centred number */
+		isBoxed?: boolean;
 	};
-	let { value = $bindable(), cents, symbol, currency, isExpression, invalid = false, onPickCurrency }: Props = $props();
+	let { value = $bindable(), cents, symbol, currency, isExpression, invalid = false, onPickCurrency, isBoxed = false }: Props = $props();
 
 	const placeholder = $derived((0).toFixed(currencyDecimals(currency)));
 	const sizeStep = $derived(value.length > 12 ? 'small' : value.length > 7 ? 'medium' : 'large');
 </script>
 
-<div class="amount-block">
+<div class="amount-block" class:is-boxed={isBoxed}>
 	<div class="amount-line" data-size={sizeStep}>
 		{#if onPickCurrency}
 			<button
@@ -193,6 +195,73 @@
 	.amount-input[aria-invalid='true'] {
 		color: var(--owe);
 		border-bottom-color: var(--owe);
+	}
+
+	.is-boxed {
+		align-items: stretch;
+		padding: 0;
+		margin-bottom: 10px;
+	}
+
+	.is-boxed .amount-line {
+		display: flex;
+		align-items: stretch;
+		column-gap: 8px;
+	}
+
+	.is-boxed .currency-chip {
+		align-self: stretch;
+		padding: 0 10px 0 14px;
+		border-radius: var(--radius);
+		background: var(--bg-2);
+	}
+
+	.is-boxed .currency-chip .amount-symbol {
+		font-family: var(--font-sans);
+		font-size: 17px;
+		font-weight: 600;
+	}
+
+	.is-boxed .amount-sizer {
+		flex: 1;
+	}
+
+	.is-boxed .amount-sizer::after {
+		display: none;
+	}
+
+	.is-boxed .amount-input {
+		height: 50px;
+		padding: 0 14px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--bg-2);
+		color: var(--ink);
+		font-family: var(--font-sans);
+		font-size: 20px;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0;
+		text-align: left;
+	}
+
+	.is-boxed .amount-input::placeholder {
+		color: var(--ink-3);
+		font-weight: 500;
+		opacity: 1;
+	}
+
+	.is-boxed .amount-input:focus-visible {
+		border-color: var(--accent);
+	}
+
+	.is-boxed .amount-input[aria-invalid='true'] {
+		border-color: var(--owe);
+		color: var(--owe);
+	}
+
+	.is-boxed .amount-result {
+		padding-left: 2px;
 	}
 
 	.amount-result {

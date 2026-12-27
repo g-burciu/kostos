@@ -119,8 +119,8 @@
 					onAddPaymentMethod={(m: PaymentMethodItem) => addPaymentMethod(handle, m)}
 					{generateId}
 				>
-					{#snippet top()}
-						{#if canScan}<ScanReceipt {scanner} />{/if}
+					{#snippet titleActions()}
+						{#if scanner.isAvailable}<ScanReceipt {scanner} disabled={!canScan} />{/if}
 					{/snippet}
 				</ExpenseForm>
 			{/key}

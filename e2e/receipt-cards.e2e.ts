@@ -73,9 +73,9 @@ async function phone(): Promise<Page> {
 	return page;
 }
 
-async function createGroup(page: Page): Promise<{ roomId: string; secret: string }> {
+async function createGroup(page: Page, expenses: object[] = []): Promise<{ roomId: string; secret: string }> {
 	await page.goto(`${BASE}/restore`);
-	await page.setInputFiles('input[type=file]', { name: 'home.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archive)) });
+	await page.setInputFiles('input[type=file]', { name: 'home.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...archive, expenses })) });
 	await page.getByRole('button', { name: 'Restore on this device' }).click();
 	await page.waitForURL(/\/p\/[0-9a-f]{32}/);
 	await synced(page);
@@ -185,6 +185,44 @@ describe('cards and stores learned from receipts', () => {
 		await a.getByRole('button', { name: /5678.*Ben/ }).click();
 		await a.getByRole('button', { name: 'Remove card' }).click();
 		await a.getByRole('button', { name: /5678/ }).waitFor({ state: 'detached' });
+	});
+
+	it('fits two people on one screen, before and after a scan', async () => {
+		const a = await phone();
+		const group = await createGroup(a);
+		// how much of an iPhone 15 Pro, an Android phone and a small iPhone is left for the app
+		for (const [width, height] of [[393, 759], [412, 800], [375, 667]]) {
+			await a.setViewportSize({ width, height });
+			await openForm(a, group.roomId);
+			const hidden = () => a.locator('.form-body .scroll').evaluate((e) => e.scrollHeight - e.clientHeight);
+			expect(await hidden()).toBe(0);
+			await a.locator('.split-tab', { hasText: 'Shares' }).click();
+			expect(await hidden()).toBe(0);
+			await a.locator('.split-tab', { hasText: 'Evenly' }).click();
+			await scan(a, RECEIPT);
+			await question(a).getByRole('button', { name: 'Not now' }).click();
+			await note(a).waitFor();
+			expect(await hidden()).toBe(0);
+			await a.screenshot({ path: join(tmpdir(), 'kostos-scan-shots', `fits-${width}.png`) });
+		}
+	});
+
+	it('keeps a note that an expense already has', async () => {
+		const a = await phone();
+		const group = await createGroup(a, [{
+			id: 'old', description: 'Old expense', notes: 'Paid at the door', amount: 2000, currency: 'EUR', date: now, createdAt: now, createdBy: 'anna',
+			payments: [{ memberId: 'anna', amount: 2000 }], splitMode: 'even', splits: [{ memberId: 'anna' }, { memberId: 'ben' }]
+		}]);
+		await a.goto(`${BASE}/p/${group.roomId}/expenses`);
+		await a.getByText('Old expense', { exact: true }).click();
+		await a.waitForURL(/\/expenses\/[^/]+$/);
+		const details = a.url();
+		await a.goto(`${details}/edit`);
+		await a.getByRole('button', { name: 'Note: Paid at the door' }).waitFor();
+		await a.locator('[aria-label="Amount, accepts math expressions"]').fill('21');
+		await a.locator('.save-btn').click();
+		await a.goto(details);
+		await a.getByText('Paid at the door').waitFor();
 	});
 
 	it('warns about an expense that may already be there, but still saves it', async () => {
