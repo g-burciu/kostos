@@ -145,6 +145,13 @@ describe('card digits', () => {
 		expect(card('Kundenkartennr. #1234')).toBeNull();
 		expect(card('Kartennr. 1234')).toBeNull();
 	});
+	it.each(['PAN1234', 'PAN 1234', 'DAN1234', 'AN1234', 'PAN计1234', 'PAN1234 00'])('accepts "%s", without its pale mask, on a card slip', (text) => {
+		expect(read(['girocard', text, 'EMV-AID']).cardDigits).toEqual({ value: '1234', certain: false });
+		expect(card(text)).toBeNull();
+	});
+	it('takes no other number on a card slip for the card', () => {
+		expect(card('girocard', 'TA-Nr 123456', 'BNr 1234', 'AN12345', 'Pfand 1234', 'Mann 1234')).toBeNull();
+	});
 	it('ignores loyalty cards and plain numbers', () => {
 		expect(card('PAYBACK Karte ****9999')).toBeNull();
 		expect(card('Bon-Nr. 1234')).toBeNull();
@@ -169,6 +176,8 @@ describe('store', () => {
 		expect(store('L4DL')).toEqual({ value: 'Lidl', certain: false });
 		expect(store('LDL')).toEqual({ value: 'Lidl', certain: false });
 		expect(store('Café Oral').value).toBe('Café Oral');
+		expect(store('回创 LDL')).toEqual({ value: 'Lidl', certain: false });
+		expect(store('回 Café Sonne').value).toBe('Café Sonne');
 	});
 	it('never takes an item for the store', () => {
 		expect(store('12345 Musterstadt', 'Blumentopf | 12,40 x | 24,80 A').value).toBeNull();

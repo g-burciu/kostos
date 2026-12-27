@@ -44,7 +44,11 @@ function isPlausible(text: string): boolean {
 // "Netto" is a supermarket, but also a column in the tax table
 const isTaxTable = (text: string) => /brutto|mwst|steuer|\bvat\b/i.test(text);
 
-export function extractStore(lines: Line[]): Field<string> {
+// the OCR model also knows Chinese, and sometimes sees it in a logo
+const withoutForeignLetters = (line: Line): Line => ({ ...line, text: line.text.replace(/(?!\p{Script=Latin})\p{L}+/gu, '').trim() });
+
+export function extractStore(allLines: Line[]): Field<string> {
+	const lines = allLines.map(withoutForeignLetters);
 	// lines with a price are items or totals, never the store
 	const named = lines.filter((l) => !isTaxTable(l.text) && findAmounts(l.text).length === 0);
 	const top = named.filter((l) => lines.indexOf(l) < TOP_LINES);

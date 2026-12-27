@@ -15,6 +15,11 @@ const fixMask = (text: string) =>
 // on a blurry photo only one sign of the mask may be left; without the label it could be an order number
 const LABELLED = /(?<!\p{L})(?:kartenn(?:umme)?r|karten-nr|card\s?n(?:o|umber)|\bpan\b)[^\d]*[*x#]\s?(\d{4})(?:\s?0\d)?(?!\d)/iu;
 
+// a pale mask can be missed completely, and with it part of the label. Four digits after "PAN" are only
+// a card on a receipt that also has a card terminal's slip.
+const WITHOUT_MASK = /^[pd]?an(?![\p{Script=Latin}])[^\p{Script=Latin}\d]*(\d{4})(?:\s?0\d)?$/iu;
+const CARD_SLIP = /\bemv\b|terminal-?\s?id|\bgirocard\b|\bvu-nr/i;
+
 export function extractCardDigits(lines: Line[]): Field<string> {
 	const candidates = lines.flatMap((line) =>
 		hasKeyword(line.text, 'notPaymentCard')
@@ -28,8 +33,10 @@ export function extractCardDigits(lines: Line[]): Field<string> {
 	);
 	const best = candidates.sort((a, b) => b.points - a.points)[0];
 	if (!best) {
-		const labelled = lines.filter((l) => !hasKeyword(l.text, 'notPaymentCard')).map((l) => LABELLED.exec(l.text)?.[1]).find(Boolean);
-		return { value: labelled ?? null, certain: false };
+		const texts = lines.map((l) => l.text.trim()).filter((text) => !hasKeyword(text, 'notPaymentCard'));
+		const first = (pattern: RegExp) => texts.map((text) => pattern.exec(text)?.[1]).find(Boolean);
+		const digits = first(LABELLED) ?? (texts.some((text) => CARD_SLIP.test(text)) ? first(WITHOUT_MASK) : undefined);
+		return { value: digits ?? null, certain: false };
 	}
 	const agreed = new Set(candidates.map((c) => c.digits)).size === 1;
 	return { value: best.digits, certain: agreed && best.clear && best.score >= 0.8 };
