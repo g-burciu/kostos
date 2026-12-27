@@ -56,9 +56,14 @@ describe('defaultSplitSeed', () => {
 			});
 		});
 
-		it('stays even when every weight is the same', () => {
-			expect(defaultSplitSeed('ratio', [member('a'), member('b', 1)], [], 'a')).toBeNull();
-			expect(defaultSplitSeed('ratio', [member('a', 3), member('b', 3)], [], 'a')).toBeNull();
+		it('opens the shares even when every weight is the same', () => {
+			expect(defaultSplitSeed('ratio', [member('a'), member('b', 1)], [], 'a')).toEqual({
+				splitMode: 'shares',
+				splits: [
+					{ memberId: 'a', shares: 1 },
+					{ memberId: 'b', shares: 1 }
+				]
+			});
 		});
 
 		it('gives members without a weight a share of 1', () => {

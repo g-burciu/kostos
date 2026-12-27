@@ -29,12 +29,11 @@ export function defaultSplitSeed(
 	return null;
 }
 
-function ratioSeed(members: Member[]): SplitSeed | null {
-	const weights = members.map(splitWeight);
-	if (weights.every((weight) => weight === weights[0])) return null;
+// equal weights still open the shares, so one tap makes a 1:1 into a 2:1
+function ratioSeed(members: Member[]): SplitSeed {
 	return {
 		splitMode: 'shares',
-		splits: members.map((member, i) => ({ memberId: member.id, shares: weights[i] }))
+		splits: members.map((member) => ({ memberId: member.id, shares: splitWeight(member) }))
 	};
 }
 

@@ -91,6 +91,19 @@ describe('group split default', () => {
 		await expect(activeSplitTab().textContent()).resolves.toBe('Evenly');
 	});
 
+	it('opens the shares for a 1:1 ratio, so one tap makes it 2:1', async () => {
+		await openSettings();
+		await modeButton('Fixed ratio').click();
+		const decrease = page.getByRole('button', { name: /^Decrease .*share$/ });
+		for (const button of await decrease.all()) while (await button.isEnabled()) await button.click();
+
+		await openAddForm();
+		await expect(activeSplitTab().textContent()).resolves.toBe('Shares');
+		expect(new Set(await shareValues())).toEqual(new Set(['1']));
+		await page.getByRole('button', { name: 'Increase shares' }).first().click();
+		expect((await shareValues()).slice(0, 2)).toEqual(['2', '1']);
+	});
+
 	it('goes back to an even split when switched back', async () => {
 		await openSettings();
 		await modeButton('Fixed ratio').click();
