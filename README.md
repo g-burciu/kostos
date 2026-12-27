@@ -9,7 +9,7 @@
 
 To add receipt scanning for our own household: take a photo of a German or English receipt, check the pre-filled total, date, store and payer, and save the expense. The photo is read on the phone itself and never uploaded.
 
-**To use it:** download the scanning files once under Settings → Receipt scanning (about 55 MB on iPhone, 70 MB on Android). After that, a new expense has a "Scan receipt" button, which also works offline.
+**To use it:** download the scanning files once under Settings → Receipt scanning (about 55 MB on iPhone, 70 MB on Android). After that, a new expense has a camera button next to the title, which also works offline.
 
 **Status:** works on Android and on an iPhone 15 Pro.
 
@@ -19,6 +19,7 @@ This fork is maintained for personal use, so there are no promises about support
 
 | Version | Based on | Changes |
 | --- | --- | --- |
+| 3.7.103 (2026-12-27) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | A more compact expense form: two people fit on one phone screen without scrolling. The note button only shows for expenses that already have a note. With "Fixed ratio" as the default split, a new expense always opens on Shares, even at 1:1. |
 | 3.7.102 (2026-12-27) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | Fixes for the iPhone: the Home Screen app no longer sits underneath the status bar, and scanning many receipts no longer runs out of memory. Card digits are also found when the printed mask is too pale to read. |
 | 3.7.101 (2026-12-26) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | Receipt scanning as an optional download. The payer is found from the card's last digits, which the group shares under Settings → Cards. A new expense with the same amount and date as another gets a note. The server sends cross-origin isolation headers. |
 | 3.7.100 (2026-12-26) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | None, only published from this repo |
