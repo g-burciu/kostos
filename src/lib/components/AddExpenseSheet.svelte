@@ -9,6 +9,8 @@
 	import PageSheet from './PageSheet.svelte';
 	import ScanProgress from './ScanProgress.svelte';
 	import ScanReceipt from './ScanReceipt.svelte';
+	import ScanSetupSheet from './ScanSetupSheet.svelte';
+	import { ocrDownload } from '$lib/receipt/ocr-download.svelte';
 	import { ReceiptScanner } from '$lib/receipt/scanner.svelte';
 	import { getCurrentMember } from '$lib/storage';
 	import { todayDay } from '$lib/recurring';
@@ -49,7 +51,10 @@
 	}));
 	onDestroy(() => scanner.cancel());
 	// not once something is typed, so a scan never replaces it
-	const canScan = $derived(scanner.isAvailable && (!hasInput || scanner.prefill !== null));
+	const canScan = $derived(!hasInput || scanner.prefill !== null);
+	// open while this phone still needs the scanning files
+	let setupSource = $state<'camera' | 'gallery' | null>(null);
+	void ocrDownload.check();
 
 	async function onSave(expense: Expense, repeat: RepeatFrequency | null) {
 		// a retry after a failed save must reuse the rule the first try started
@@ -120,7 +125,9 @@
 					{generateId}
 				>
 					{#snippet titleActions()}
-						{#if scanner.isAvailable}<ScanReceipt {scanner} disabled={!canScan} />{/if}
+						{#if ocrDownload.isSupported}
+							<ScanReceipt {scanner} disabled={!canScan} onSetup={(source) => (setupSource = source)} />
+						{/if}
 					{/snippet}
 				</ExpenseForm>
 			{/key}
@@ -130,6 +137,19 @@
 		<LoadingScreen />
 	{/if}
 </PageSheet>
+
+{#if setupSource}
+	<ScanSetupSheet
+		source={setupSource}
+		{canScan}
+		onPrepare={() => scanner.prepare()}
+		onPhoto={(photo) => {
+			setupSource = null;
+			void scanner.read(photo);
+		}}
+		onclose={() => (setupSource = null)}
+	/>
+{/if}
 
 {#if scanner.question}
 	<CardOwnerSheet

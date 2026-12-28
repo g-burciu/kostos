@@ -1,19 +1,19 @@
 <script lang="ts">
 	import FormError from '$lib/components/FormError.svelte';
 	import ScreenAppBar from '$lib/components/ScreenAppBar.svelte';
-	import { downloadOcr, ocrStatus, removeOcr, type OcrStatus } from '$lib/receipt/offline';
+	import { megabytes, ocrDownload } from '$lib/receipt/ocr-download.svelte';
+	import { ocrStatus, removeOcr, type OcrStatus } from '$lib/receipt/offline';
 	import { onMount } from 'svelte';
 
 	let status = $state<OcrStatus | null>(null);
-	let progress = $state<{ done: number; total: number } | null>(null);
-	let error = $state<string | null>(null);
+	let failure = $state<string | null>(null);
 	/** on the very first visit, the service worker only takes over once the app is reopened */
 	let needsReopen = $state(false);
 
 	const saved = $derived(status?.state === 'ready' || status?.state === 'outdated');
 
-	const megabytes = (bytes: number) => Math.round(bytes / 1e6);
-	const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+	const progress = $derived(ocrDownload.progress);
+	const error = $derived(failure ?? ocrDownload.error);
 
 	async function refresh() {
 		status = await ocrStatus();
@@ -21,25 +21,18 @@
 	}
 
 	onMount(() => {
-		refresh().catch((err) => (error = message(err)));
+		if (!ocrDownload.progress) ocrDownload.error = null;
 	});
 
-	async function download() {
-		error = null;
-		progress = { done: 0, total: 0 };
-		try {
-			await downloadOcr((done, total) => (progress = { done, total }));
-		} catch (err) {
-			error = navigator.onLine ? `Download stopped: ${message(err)}` : 'You are offline. Connect to the internet and try again.';
-		} finally {
-			progress = null;
-			await refresh();
-		}
-	}
+	// on opening, and again when a download ends, which may have started on a new expense
+	$effect(() => {
+		if (!progress) refresh().catch((err) => (failure = err instanceof Error ? err.message : String(err)));
+	});
 
 	async function remove() {
-		error = null;
+		ocrDownload.error = null;
 		await removeOcr();
+		await ocrDownload.check();
 		await refresh();
 	}
 </script>
@@ -55,7 +48,7 @@
 		<section class="card section">
 			<div class="eyebrow">On this phone</div>
 			{#if progress}
-				<p class="text" role="status">Downloading {megabytes(progress.done)} of {megabytes(progress.total)} MB. Keep this page open.</p>
+				<p class="text" role="status">Downloading {megabytes(progress.done)} of {megabytes(progress.total)} MB. Keep the app open.</p>
 				<progress aria-label="Download" value={progress.done} max={progress.total || 1}></progress>
 			{:else if status?.state === 'unsupported'}
 				<p class="text">This browser can't save the files that scanning needs.</p>
@@ -68,7 +61,7 @@
 					{/if}
 				</p>
 				{#if status.state === 'outdated'}
-					<button type="button" class="btn btn-primary" onclick={download}>Update scanning files</button>
+					<button type="button" class="btn btn-primary" onclick={() => ocrDownload.start()}>Update scanning files</button>
 				{/if}
 				<button type="button" class="btn" onclick={remove}>Remove from this phone</button>
 			{:else if status}
@@ -76,7 +69,7 @@
 					Reads the total, date, store and card from a photo of a German or English receipt. Photos are read on this phone and never
 					uploaded.
 				</p>
-				<button type="button" class="btn btn-primary" onclick={download}>
+				<button type="button" class="btn btn-primary" onclick={() => ocrDownload.start()}>
 					Download{status.bytes ? ` (${megabytes(status.bytes)} MB)` : ''}
 				</button>
 			{/if}

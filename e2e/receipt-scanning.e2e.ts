@@ -112,6 +112,7 @@ async function downloadFiles(): Promise<Page> {
 
 const savedFiles = (page: Page) =>
 	page.evaluate(async () => (await (await caches.open('receipt-scanning')).keys()).map((r) => new URL(r.url).pathname));
+const setupSheet = (page: Page) => page.getByRole('dialog', { name: /^(Scan receipts|Ready to scan)$/ });
 const downloadButton = (page: Page) => page.getByRole('button', { name: /^Download \(\d+ MB\)$/ });
 
 describe('receipt scanning', () => {
@@ -146,7 +147,11 @@ describe('receipt scanning', () => {
 		const demo = await openDemo();
 		await openForm(demo);
 		await demo.waitForTimeout(500);
-		expect(await scanButton(demo).count()).toBe(0);
+		// only a tap on Download may start it
+		await scanButton(demo).click();
+		await setupSheet(demo).getByText(/one-time download of \d+ MB/).waitFor();
+		await setupSheet(demo).getByRole('button', { name: 'Not now' }).click();
+		await setupSheet(demo).waitFor({ state: 'detached' });
 		const cached = await page.evaluate(async () => {
 			const names = await caches.keys();
 			const all = await Promise.all(names.map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url)));
@@ -155,6 +160,65 @@ describe('receipt scanning', () => {
 		expect(cached.length).toBeGreaterThan(20);
 		expect(cached.filter((url) => url.includes('/ocr/'))).toEqual([]);
 		expect(requests.filter((url) => url.includes('/ocr/') && !url.endsWith('/ocr/files.json'))).toEqual([]);
+	});
+
+	it('sets up scanning from the camera button on a new expense', async () => {
+		await openContext();
+		const page = await openDemo();
+		await openForm(page);
+		const sheet = setupSheet(page);
+
+		await scanButton(page).click();
+		await context.setOffline(true);
+		await sheet.getByRole('button', { name: 'Download' }).click();
+		await sheet.getByRole('alert').getByText(/You are offline/).waitFor();
+		await context.setOffline(false);
+
+		// hold back a large file to look around during the download
+		let release = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await context.route('**/ocr/models/*rec.tar', async (r) => {
+			await held;
+			await r.continue();
+		});
+		await page.screenshot({ path: `${SHOTS}/setup-offline.png` });
+		await sheet.getByRole('button', { name: 'Try again' }).click();
+		await expect.poll(() => sheet.getByRole('status').textContent()).toMatch(/Downloading [1-9]\d* of \d+ MB/);
+		await page.screenshot({ path: `${SHOTS}/setup-progress.png` });
+		await sheet.getByRole('button', { name: 'Continue without scanning' }).click();
+		await sheet.waitFor({ state: 'detached' });
+
+		// the form works meanwhile, and the button still leads back to the progress
+		await title(page).fill('Typed');
+		await page.screenshot({ path: `${SHOTS}/setup-behind.png` });
+		await page.getByRole('button', { name: /^Scan receipt, downloading, \d+%$/ }).click();
+		await sheet.getByText(/^\s*Downloading/).waitFor();
+		release();
+		await sheet.getByText(/already started filling in/).waitFor({ timeout: 30_000 });
+		await sheet.getByRole('button', { name: 'OK' }).click();
+		expect(await title(page).inputValue()).toBe('Typed');
+		await expect.poll(() => page.getByLabel('Scan receipt').isDisabled()).toBe(true);
+		await title(page).fill('');
+		await scan(page, RECEIPT);
+		await expectClearScan(page);
+	});
+
+	it('goes straight from the download to the first photo', async () => {
+		await openContext(IPHONE);
+		const page = await openDemo();
+		await openForm(page);
+		await page.getByRole('button', { name: 'Choose a photo' }).click();
+		await setupSheet(page).screenshot({ path: `${SHOTS}/setup-start.png` });
+		await setupSheet(page).getByRole('button', { name: 'Download' }).click();
+		const picker = setupSheet(page).getByLabel('Choose a photo');
+		await picker.waitFor({ timeout: 30_000 });
+		expect(await picker.getAttribute('capture')).toBeNull();
+		await page.screenshot({ path: `${SHOTS}/setup-ready.png` });
+		await picker.setInputFiles(await photo(page, RECEIPT));
+		await page.getByText('Reading receipt…').waitFor();
+		await readingDone(page);
+		await expectClearScan(page);
+		await setupSheet(page).waitFor({ state: 'detached' });
 	});
 
 	it('refuses a wrong file, continues the download later, and removes everything', async () => {

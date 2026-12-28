@@ -1,13 +1,10 @@
 /* The state behind the scan button on a new expense. */
 
-import { isOcrSaved } from './offline';
 import type { Expense } from '$lib/types';
 import { toReading, type CardQuestion, type Prefill, type ReceiptMemory } from './prefill';
 import { closeOcrWhenIdle, preloadOcr, scanReceipt } from './scan';
 
 export class ReceiptScanner {
-	/** this phone has the scanning files */
-	isAvailable = $state(false);
 	isReading = $state(false);
 	prefill = $state.raw<Prefill | null>(null);
 	error = $state<string | null>(null);
@@ -21,9 +18,6 @@ export class ReceiptScanner {
 
 	constructor(memory: () => ReceiptMemory) {
 		this.#memory = memory;
-		isOcrSaved()
-			.then((saved) => (this.isAvailable = saved))
-			.catch(() => undefined);
 	}
 
 	/** Call when the camera opens, to load while the user takes the photo. */

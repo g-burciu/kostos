@@ -24,7 +24,7 @@ export function filesForPhone(files: OcrFile[], cpuOnly: boolean): OcrFile[] {
 }
 
 const sizeOf = (files: OcrFile[]) => files.reduce((sum, f) => sum + f.size, 0);
-const isSupported = () => 'caches' in globalThis && 'serviceWorker' in navigator;
+export const isOcrSupported = () => 'caches' in globalThis && 'serviceWorker' in navigator;
 
 async function savedList(): Promise<OcrFile[] | null> {
 	if (!(await caches.has(CACHE))) return null;
@@ -43,12 +43,12 @@ async function wantedList(): Promise<OcrFile[]> {
 
 /** Whether this phone can scan. Works offline and asks the server nothing. */
 export async function isOcrSaved(): Promise<boolean> {
-	return isSupported() && (await savedList()) !== null;
+	return isOcrSupported() && (await savedList()) !== null;
 }
 
 /** Whether scanning can be used on this phone, and how large the download is or would be. */
 export async function ocrStatus(): Promise<OcrStatus> {
-	if (!isSupported()) return { state: 'unsupported', bytes: 0 };
+	if (!isOcrSupported()) return { state: 'unsupported', bytes: 0 };
 	const saved = await savedList();
 	const wanted = await wantedList().catch(() => null);
 	if (!saved) return { state: 'missing', bytes: sizeOf(wanted ?? []) };
