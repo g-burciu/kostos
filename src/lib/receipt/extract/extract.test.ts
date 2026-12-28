@@ -157,6 +157,19 @@ describe('card digits', () => {
 		expect(card('Bon-Nr. 1234')).toBeNull();
 		expect(card('**** 1234,56')).toBeNull();
 	});
+	it("doesn't take an item's barcode for a card", () => {
+		// 4000000000006 also passes the check for card numbers
+		expect(maskCardNumbers(receipt(['4000000000006 SOAP']))[0]!.text).toBe('4000000000006 SOAP');
+		const rows = ['4000000000006 SOAP | 2,65', 'Kurz-BLZ ##### | Konto ######1234', 'IBAN | DE0012############1234'];
+		expect(read(rows).cardDigits).toEqual({ value: '1234', certain: true });
+	});
+	it("prefers the card to a fuel terminal's own number", () => {
+		const rows = ['1/1/0**************55667', 'Visa Debit Contactless', '#XXXXXXXXXXXX1234/24.12.', '2026/14:32:10/12345678*5', '5667/123456/00123456789#'];
+		expect(read(rows).cardDigits).toEqual({ value: '1234', certain: true });
+		expect(card('XXXX1234/56')).toBeNull();
+		// a gap in the mask, and an X read as a multiplication sign
+		expect(card('1/1/0**************55667', '#XXXXXX×XX X1234/24.12.')).toBe('1234');
+	});
 	it('keeps only the last digits of a full card number', () => {
 		const [piece] = maskCardNumbers(receipt(['Visa 4111 1111 1111 1111']));
 		expect(piece!.text).toBe('Visa ************1111');

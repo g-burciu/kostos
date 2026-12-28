@@ -3,7 +3,8 @@ import type { Field, Line, Piece } from './types';
 
 // A mask, optionally broken up by spaces or dashes, then the last digits. German receipts may add a
 // two-digit card sequence number ("####1234 00"), which OCR can join to the digits ("####123400").
-const MASKED = /((?:[*x#]{2,}[\s-]*)+)(?:(\d{4})(0\d)|(\d{3,5}))(?![\d.,:/]*\d)/gi;
+// Austrian ones may put the date right after them ("XXXX1234/24.12.").
+const MASKED = /((?:[*x×#]{2,}[\s-]*)+[*x×#]?)(?:(\d{4})(0\d)|(\d{3,5}))(?!(?!\/\d\d\.\d\d\.)[\d.,:/]*\d)/gi;
 
 // the PaddleOCR models also know Chinese, and can take a row of # signs for Chinese characters
 const fixMask = (text: string) =>
@@ -38,7 +39,9 @@ export function extractCardDigits(lines: Line[]): Field<string> {
 		const digits = first(LABELLED) ?? (texts.some((text) => CARD_SLIP.test(text)) ? first(WITHOUT_MASK) : undefined);
 		return { value: digits ?? null, certain: false };
 	}
-	const agreed = new Set(candidates.map((c) => c.digits)).size === 1;
+	// five digits are more likely a terminal's own number, so they don't cast doubt on a card's four
+	const rivals = candidates.filter((c) => c.digits.length <= best.digits.length);
+	const agreed = new Set(rivals.map((c) => c.digits)).size === 1;
 	return { value: best.digits, certain: agreed && best.clear && best.score >= 0.8 };
 }
 
@@ -50,11 +53,12 @@ function passesLuhn(digits: string): boolean {
 	return sum % 10 === 0;
 }
 
-/** Full card numbers must never be shown, stored or exported, so mask them straight after OCR. */
+/** Full card numbers must never be shown, stored or exported, so mask them straight after OCR.
+ *  Barcodes of items have up to 13 digits and stay as they are, or they'd look like a masked card. */
 export function maskCardNumbers(pieces: Piece[]): Piece[] {
 	return pieces.map((piece) => ({
 		...piece,
-		text: piece.text.normalize('NFKC').replace(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g, (match) => {
+		text: piece.text.normalize('NFKC').replace(/(?<!\d)\d(?:[ -]?\d){13,18}(?!\d)/g, (match) => {
 			const digits = match.replace(/\D/g, '');
 			return passesLuhn(digits) ? '*'.repeat(digits.length - 4) + digits.slice(-4) : match;
 		})
