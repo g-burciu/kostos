@@ -1,5 +1,6 @@
 /* From a photo to the fields of an expense. The photo never leaves the phone. */
 
+import { rereadCard } from './card-end';
 import { extract, type Extracted } from './extract';
 import { needsCpuRuntime } from './offline';
 import { openOcr, type Ocr } from './ocr';
@@ -76,7 +77,12 @@ async function readReceipt(photo: Blob, isWanted: () => boolean): Promise<Extrac
 		const image = await toCanvas(photo);
 		const engine = await loadedOcr();
 		if (!isWanted()) return null;
-		return extract(await engine.read(image), localDay());
+		const pieces = await engine.read(image);
+		const found = extract(pieces, localDay());
+		if (!isWanted()) return null;
+		// the rest of the receipt is still good if this fails
+		const withCard = await rereadCard(engine, image, pieces, found).catch(() => closeOcr().then(() => null));
+		return withCard ? extract(withCard, localDay()) : found;
 	} catch (error) {
 		// a failed engine isn't worth keeping; the next photo starts a new one
 		await closeOcr();

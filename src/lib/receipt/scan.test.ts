@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localDay } from './scan';
 
-const engine = vi.hoisted(() => ({ loaded: 0, loads: 0, most: 0, reads: 0, finishRead: [] as (() => void)[], failNextLoad: false }));
+const engine = vi.hoisted(() => ({ loaded: 0, loads: 0, most: 0, reads: 0, finishRead: [] as (() => void)[], failRead: [] as (() => void)[], pieces: [] as unknown[], failNextLoad: false }));
 
 vi.mock('./ocr', () => ({
 	openOcr: async () => {
@@ -14,7 +14,10 @@ vi.mock('./ocr', () => ({
 		return {
 			read: () => {
 				engine.reads++;
-				return new Promise((resolve) => engine.finishRead.push(() => resolve([])));
+				return new Promise((resolve, reject) => {
+					engine.finishRead.push(() => resolve(engine.pieces));
+					engine.failRead.push(() => reject(new Error('Out of memory')));
+				});
 			},
 			close: async () => void engine.loaded--
 		};
@@ -27,6 +30,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 async function finishRead() {
 	await settle();
 	engine.finishRead.shift()?.();
+	engine.failRead.shift();
 	await settle();
 }
 
@@ -37,8 +41,8 @@ describe('the OCR in memory', () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('navigator', { userAgent: 'iPhone AppleWebKit Safari' });
 		vi.stubGlobal('createImageBitmap', async () => ({ width: 30, height: 40, close: () => undefined }));
-		vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage: () => undefined }) }) });
-		Object.assign(engine, { loaded: 0, loads: 0, most: 0, reads: 0, finishRead: [], failNextLoad: false });
+		vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ translate: () => undefined, rotate: () => undefined, scale: () => undefined, drawImage: () => undefined }) }) });
+		Object.assign(engine, { loaded: 0, loads: 0, most: 0, reads: 0, finishRead: [], failRead: [], pieces: [], failNextLoad: false });
 		vi.resetModules();
 		scan = await import('./scan');
 	});
@@ -104,6 +108,17 @@ describe('the OCR in memory', () => {
 		engine.failNextLoad = true;
 		await expect(scan.scanReceipt(PHOTO, () => true)).rejects.toThrow('Out of memory');
 		expect(await scanOnce()).not.toBeNull();
+	});
+
+	it('keeps the rest of the receipt if the second look at the card fails', async () => {
+		const row = (text: string, y: number, right: number) => ({ text, score: 0.95, poly: [[0, y], [right, y], [right, y + 20], [0, y + 20]].map(([x, y]) => ({ x, y })) });
+		engine.pieces = [row('Summe EUR 12,34', 0, 180), row('##', 60, 300)];
+		const result = scan.scanReceipt(PHOTO, () => true);
+		await finishRead();
+		engine.failRead.shift()?.();
+		await settle();
+		expect(await result).toMatchObject({ totalCents: { value: 1234 }, cardDigits: { value: null } });
+		expect(engine).toMatchObject({ reads: 2, loaded: 0 });
 	});
 });
 
