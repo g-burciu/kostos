@@ -3,6 +3,7 @@
 	import ActivityList from '$lib/components/ActivityList.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import ScreenAppBar from '$lib/components/ScreenAppBar.svelte';
+	import { scrollPosition } from '$lib/scroll-position';
 	import { getCurrentMember } from '$lib/storage';
 	import { useRoom } from '$lib/sync/useRoom.svelte';
 
@@ -13,6 +14,8 @@
 	const currentMemberId = $derived.by(() => getCurrentMember(roomId));
 	const membersById = $derived(room.membersById);
 	const events = $derived(room.activity.toReversed());
+
+	export const snapshot = scrollPosition;
 </script>
 
 <div class="screen" data-page="activity">

@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, devices, webkit, type Browser, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const PORT = 18_746;
@@ -128,5 +128,125 @@ describe('back after finishing a screen', () => {
 
 		await page.goBack();
 		await expect.poll(path).toBe('/p/DEMO');
+	});
+});
+
+describe('back to a list', () => {
+	/** The row at the top of the screen and where it is. */
+	const topRow = () =>
+		page.locator('.scroll').first().evaluate((e) => {
+			const top = e.getBoundingClientRect().top;
+			const row = [...e.querySelectorAll('a[href*="/expenses/"]')].find((a) => a.getBoundingClientRect().top >= top);
+			return row ? `${row.getAttribute('href')} at ${Math.round(row.getBoundingClientRect().top - top)}` : 'none';
+		});
+
+	/** A group with an expense a day, added through the app's own restore page. */
+	async function openLongGroup(): Promise<string> {
+		const day = 86_400_000;
+		const now = Date.now();
+		const member = (id: string, name: string) => ({ id, name, createdAt: now });
+		const archive = {
+			schemaVersion: 2, app: 'kostos', exportedAt: now,
+			project: { name: 'Long', emoji: '🏠', color: 'lime', currency: 'EUR', currencySymbol: '€', defaultSplit: 'even', createdAt: now, categories: [], paymentMethods: [], trips: [] },
+			members: [member('anna', 'Anna'), member('ben', 'Ben')],
+			expenses: Array.from({ length: 60 }, (_, i) => ({
+				id: `e${i}`, description: `Expense ${i}`, amount: 1000 + i, currency: 'EUR', date: now - i * day, createdAt: now - i * day, createdBy: 'anna',
+				payments: [{ memberId: 'anna', amount: 1000 + i }], splitMode: 'even', splits: [{ memberId: 'anna' }, { memberId: 'ben' }]
+			}))
+		};
+		await page.goto(`${BASE}/restore`);
+		await page.setInputFiles('input[type=file]', { name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(archive)) });
+		await page.getByRole('button', { name: 'Restore on this device' }).click();
+		await page.waitForURL(/\/p\/[0-9a-f]{32}/);
+		await page.waitForTimeout(500);
+		return new URL(page.url()).pathname;
+	}
+
+	async function openAfterScrolling(): Promise<string> {
+		for (let i = 0; i < 4; i++) {
+			await page.locator('.scroll').first().evaluate((e) => e.scrollBy(0, 500));
+			await page.waitForTimeout(120);
+		}
+		const row = await topRow();
+		// a click by script, because Playwright's own would scroll first
+		await page.locator(`.scroll a[href="${row.split(' ')[0]}"]`).evaluate((e: HTMLElement) => e.click());
+		await page.waitForURL(/\/expenses\/[^/]+$/);
+		return row;
+	}
+
+	async function returnsToTheSameExpense(): Promise<void> {
+		const group = await openLongGroup();
+		await page.goto(`${BASE}${group}/expenses`);
+		await page.locator('.expense-row').first().waitFor();
+		const scrollTop = () => page.locator('.scroll').first().evaluate((e) => Math.round(e.scrollTop));
+
+		for (const goBack of [() => page.goBack(), () => page.getByRole('link', { name: 'Back' }).click()]) {
+			const row = await openAfterScrolling();
+			expect(row).toMatch(/e[1-5]\d at/);
+			await goBack();
+			await expect.poll(path).toBe(`${group}/expenses`);
+			await expect.poll(topRow).toBe(row);
+			// nothing may move it afterwards, nor the next bit of scrolling
+			await page.waitForTimeout(400);
+			expect(await topRow()).toBe(row);
+			const top = await scrollTop();
+			await page.locator('.scroll').first().evaluate((e) => e.scrollBy(0, -150));
+			await page.waitForTimeout(200);
+			expect(await scrollTop()).toBe(top - 150);
+			expect(await topRow()).not.toBe(row);
+			await page.locator('.scroll').first().evaluate((e) => e.scrollTo(0, 0));
+		}
+	}
+
+	it('returns to the same expense, with the gesture and the button', returnsToTheSameExpense);
+
+	// Safari's engine, which doesn't correct a scroll position by itself: `npx playwright install webkit`
+	it.skipIf(!existsSync(webkit.executablePath()))('returns to the same expense in WebKit', async () => {
+		const safari = await webkit.launch();
+		try {
+			await page.context().close();
+			page = await (await safari.newContext({ ...devices['iPhone 15 Pro'] })).newPage();
+			await returnsToTheSameExpense();
+		} finally {
+			await safari.close();
+		}
+	});
+
+	it('keeps the search', async () => {
+		await page.goto(`${BASE}/p/DEMO/expenses`);
+		await page.getByRole('searchbox').fill('a');
+		await page.locator('.expense-row').first().click();
+		await page.waitForURL(/\/expenses\/[^/]+$/);
+		await page.goBack();
+		await expect.poll(() => page.getByRole('searchbox').inputValue()).toBe('a');
+	});
+
+	it('returns to the activity it came from, at the same place', async () => {
+		await page.setViewportSize({ width: 390, height: 480 });
+		for (let i = 0; i < 12; i++) {
+			await page.goto(`${BASE}/p/DEMO/add`);
+			await page.getByLabel('Amount, accepts math expressions').fill('5');
+			await page.getByLabel('What for?', { exact: true }).fill(`Coffee ${i}`);
+			await page.click('.save-btn');
+			await page.waitForURL(/\/p\/DEMO$/);
+		}
+		await page.goto(`${BASE}/p/DEMO/activity`);
+		await page.locator('.scroll a[href*="/expenses/"]').first().waitFor();
+		await page.locator('.scroll').first().evaluate((e) => e.scrollTo(0, 250));
+		const row = await topRow();
+		await page.locator(`.scroll a[href="${row.split(' ')[0]}"]`).evaluate((e: HTMLElement) => e.click());
+		await page.waitForURL(/\/expenses\/[^/]+$/);
+		await page.getByRole('link', { name: 'Back' }).click();
+		await expect.poll(path).toBe('/p/DEMO/activity');
+		await expect.poll(topRow).toBe(row);
+		expect(await page.locator('.scroll').first().evaluate((e) => e.scrollTop)).toBeGreaterThan(200);
+	});
+
+	it('opens the expenses from an expense that was opened directly', async () => {
+		const detail = await openFirstExpense();
+		await page.goto('about:blank');
+		await page.goto(`${BASE}${detail}`);
+		await page.getByRole('link', { name: 'Back' }).click();
+		await expect.poll(path).toBe('/p/DEMO/expenses');
 	});
 });

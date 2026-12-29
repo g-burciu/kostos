@@ -10,6 +10,7 @@
 	import SettlePanel from '$lib/components/SettlePanel.svelte';
 	import TabBar from '$lib/components/TabBar.svelte';
 	import { formatAmount } from '$lib/money';
+	import { scrollPosition } from '$lib/scroll-position';
 	import { getCurrentMember, updateProjectMetadata } from '$lib/storage';
 	import { useRoom } from '$lib/sync/useRoom.svelte';
 
@@ -75,6 +76,8 @@
 		if (value < 0) return 'You owe';
 		return 'All settled';
 	}
+
+	export const snapshot = scrollPosition;
 </script>
 
 <svelte:head>

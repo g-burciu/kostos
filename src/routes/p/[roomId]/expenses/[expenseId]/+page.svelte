@@ -178,7 +178,7 @@
 </svelte:head>
 
 <div class="screen" data-page="expense-detail">
-	<ScreenAppBar title={income ? 'Income' : 'Expense'} backHref="/p/{roomId}/expenses">
+	<ScreenAppBar title={income ? 'Income' : 'Expense'} backHref="/p/{roomId}/expenses" onBack={() => leave(`/p/${roomId}/expenses`)}>
 		{#snippet right()}
 			<button class="icon-btn" type="button" onclick={onEdit} aria-label="Edit" disabled={!expense}>
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20h4l11-11-4-4L4 16v4zM14 6l4 4" /></svg>

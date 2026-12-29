@@ -8,6 +8,8 @@
 	type Props = {
 		title: string;
 		backHref?: string;
+		/** goes back in another way than by opening backHref */
+		onBack?: () => void;
 		onCancel?: () => void;
 		project?: Project | null;
 		right?: Snippet;
@@ -15,13 +17,20 @@
 		center?: Snippet;
 	};
 
-	let { title, backHref, onCancel, project, right, center }: Props = $props();
+	let { title, backHref, onBack, onCancel, project, right, center }: Props = $props();
+
+	function onBackClick(event: MouseEvent) {
+		// a new tab still opens the link
+		if (!onBack || event.ctrlKey || event.metaKey || event.shiftKey) return;
+		event.preventDefault();
+		onBack();
+	}
 </script>
 
 <header class="app-bar">
 	<div class="row gap-8 left-side">
 		{#if backHref}
-			<a class="icon-btn" href={backHref} aria-label="Back">
+			<a class="icon-btn" href={backHref} aria-label="Back" onclick={onBackClick}>
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6" /></svg>
 			</a>
 		{:else if onCancel}

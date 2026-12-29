@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import type { Snapshot } from '@sveltejs/kit';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '$lib/components/Avatar.svelte';
@@ -13,6 +15,7 @@
 	import { matchesSearch, searchTerms, type SearchLookup } from '$lib/expense-search';
 	import { formatAmount } from '$lib/money';
 	import { monthOf, periodKey, periodLabel, spendLines } from '$lib/stats';
+	import { scrollPosition } from '$lib/scroll-position';
 	import { getCurrentMember } from '$lib/storage';
 	import { useRoom } from '$lib/sync/useRoom.svelte';
 	import type { Expense, Member } from '$lib/types';
@@ -178,6 +181,21 @@
 		page.url.search;
 		visibleDays = INITIAL_DAYS;
 	});
+
+	type ListPosition = { query: string; visibleDays: number; scroll: number };
+
+	// back from an expense returns to the same place in the list
+	export const snapshot: Snapshot<ListPosition> = {
+		capture: () => ({ query, visibleDays, scroll: scrollPosition.capture() }),
+		restore: async (position) => {
+			query = position.query;
+			// after the reset above, and before scrolling to a day that isn't loaded yet
+			await tick();
+			visibleDays = position.visibleDays;
+			await tick();
+			scrollPosition.restore(position.scroll);
+		}
+	};
 
 	const visibleGroups = $derived(allGroups.slice(0, visibleDays));
 	const hasMore = $derived(visibleDays < allGroups.length);
@@ -476,8 +494,6 @@
 	.day-card {
 		padding: 2px 0;
 		border-radius: var(--radius);
-		content-visibility: auto;
-		contain-intrinsic-size: auto 200px;
 	}
 
 	.more-sentinel {
