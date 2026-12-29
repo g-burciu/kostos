@@ -395,16 +395,9 @@ describe('date', () => {
 	const dateChip = () => page.getByRole('button', { name: /^Date: / });
 	const dateSheet = () => page.getByRole('dialog', { name: 'Date' });
 
-	// headless Chromium draws no picker, so showPicker is swapped for one that records the call or refuses
-	async function openAddFormOnPhone(picker: 'opens' | 'refuses'): Promise<void> {
+	async function openAddFormOnPhone(): Promise<void> {
 		await page.context().close();
 		const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-		await context.addInitScript((refuses) => {
-			HTMLInputElement.prototype.showPicker = function () {
-				if (refuses) throw new DOMException('refused', 'NotAllowedError');
-				document.documentElement.dataset.pickerOpenedFor = this.type;
-			};
-		}, picker === 'refuses');
 		await openDemo(context);
 		await openAddForm();
 	}
@@ -416,21 +409,23 @@ describe('date', () => {
 		expect(await page.locator('.native-date').count()).toBe(0);
 	});
 
-	it('opens the phone’s own date picker straight from the chip', async () => {
-		await openAddFormOnPhone('opens');
-		await dateChip().tap();
-		expect(await page.evaluate(() => document.documentElement.dataset.pickerOpenedFor)).toBe('date');
+	it('puts the phone’s own date field under a tap on the date', async () => {
+		await openAddFormOnPhone();
+		// iOS only opens its picker for a tap on the field itself, so nothing may lie on top of it
+		const cell = (await page.locator('.detail-cell').first().boundingBox())!;
+		for (const part of [0.1, 0.5, 0.9]) {
+			const hit = await page.evaluate(
+				([x, y]) => (document.elementFromPoint(x, y) as HTMLInputElement | null)?.type,
+				[cell.x + cell.width * part, cell.y + cell.height * part]
+			);
+			expect(hit).toBe('date');
+		}
+		await page.getByLabel('Date', { exact: true }).tap();
 		expect(await dateSheet().count()).toBe(0);
 
 		const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-		await page.locator('.native-date').fill(yesterday);
-		await expect.poll(() => dateChip().getAttribute('aria-label')).toBe('Date: Yesterday');
-	});
-
-	it('falls back to the Date drawer when the phone refuses to show its picker', async () => {
-		await openAddFormOnPhone('refuses');
-		await dateChip().tap();
-		await dateSheet().waitFor();
+		await page.getByLabel('Date', { exact: true }).fill(yesterday);
+		await expect.poll(() => page.locator('.detail-cell').first().innerText()).toBe('Yesterday');
 	});
 });
 

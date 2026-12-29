@@ -323,6 +323,10 @@ describe('receipt scanning', () => {
 		await page.screenshot({ path: `${SHOTS}/unsure.png` });
 		await title(page).fill('Bakery');
 		await page.getByText(/^\s*Please check: amount, date, payer\s*$/).waitFor();
+		// today is filled in for a missing date; looking at it is enough if it's right
+		await page.getByRole('button', { name: 'Date: Today' }).click();
+		await page.getByRole('button', { name: 'Done' }).click();
+		await page.getByText(/^\s*Please check: amount, payer\s*$/).waitFor();
 		expect(await page.getByLabel('Scan again').isEnabled()).toBe(true);
 
 		await scan(page, RECEIPT);

@@ -28,6 +28,8 @@
 		onSelectTrip: (id: string | undefined) => void;
 		manageTripsHref: string;
 		dateStr: string;
+		/** the picker was opened, whether or not the date changes */
+		onOpenDate?: () => void;
 		notes: string;
 		/** undefined hides the slot, e.g. for settlements */
 		repeat?: RepeatFrequency | null;
@@ -52,6 +54,7 @@
 		onSelectTrip,
 		manageTripsHref,
 		dateStr = $bindable(),
+		onOpenDate,
 		notes = $bindable(),
 		repeat,
 		repeatStartDay,
@@ -83,26 +86,14 @@
 	// phones bring their own date dialog, so the Date drawer would only be an extra step there
 	const usesNativeDatePicker =
 		typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-	let nativeDateInput = $state<HTMLInputElement>();
 
 	function toggle(panel: Panel) {
 		openPanel = openPanel === panel ? null : panel;
 	}
 
 	function openCell(panel: Panel) {
-		if (panel === 'date' && nativeDateInput && showNativePicker(nativeDateInput)) return;
+		if (panel === 'date') onOpenDate?.();
 		toggle(panel);
-	}
-
-	function showNativePicker(input: HTMLInputElement): boolean {
-		if (typeof input.showPicker !== 'function') return false;
-		try {
-			input.showPicker();
-			return true;
-		} catch {
-			// refused, e.g. inside a cross-origin iframe; the drawer still works there
-			return false;
-		}
 	}
 
 	function close() {
@@ -146,7 +137,22 @@
 
 <div class="details">
 	<div class="detail-bar">
-		{@render cell('date', 'Date', dateSlotText, undefined, `Date: ${dateText}`)}
+		{#if usesNativeDatePicker}
+			<!-- the tap has to land on the field itself: on iOS, showPicker() does nothing for a date -->
+			<div class="date-slot">
+				<div class="date-face" inert>{@render cell('date', 'Date', dateSlotText, undefined, `Date: ${dateText}`)}</div>
+				<input
+					class="native-date"
+					type="date"
+					bind:value={dateStr}
+					aria-label="Date"
+					onclick={() => onOpenDate?.()}
+					onchange={() => onOpenDate?.()}
+				/>
+			</div>
+		{:else}
+			{@render cell('date', 'Date', dateSlotText, undefined, `Date: ${dateText}`)}
+		{/if}
 		{@render cell(
 			'category',
 			'Category',
@@ -174,16 +180,6 @@
 		{/if}
 		{#if trips.length > 0}
 			{@render cell('trip', 'Trip', trip?.name, trip?.emoji, trip ? `Trip: ${trip.name}` : 'Add a trip')}
-		{/if}
-		{#if usesNativeDatePicker}
-			<input
-				bind:this={nativeDateInput}
-				class="native-date"
-				type="date"
-				bind:value={dateStr}
-				tabindex="-1"
-				aria-hidden="true"
-			/>
 		{/if}
 	</div>
 
@@ -310,7 +306,8 @@
 			color 0.12s ease;
 	}
 
-	.detail-cell + .detail-cell::before {
+	.detail-cell + .detail-cell::before,
+	.date-slot + .detail-cell::before {
 		content: '';
 		position: absolute;
 		left: -0.5px;
@@ -474,15 +471,41 @@
 
 	/* invisible but still rendered (not display: none), so showPicker() works and iOS anchors its
 	   popover at the date slot, the first in the bar */
+	.date-slot {
+		position: relative;
+		flex: 1 0 auto;
+		display: flex;
+	}
+
+	.date-face {
+		display: contents;
+	}
+
+	/* invisible on top of the date; 16px, so that iOS doesn't zoom in */
 	.native-date {
 		position: absolute;
-		left: 0;
-		bottom: 0;
-		width: 1px;
-		height: 1px;
+		inset: 0;
+		width: 100%;
+		height: 100%;
 		padding: 0;
 		border: 0;
+		font-size: 16px;
 		opacity: 0;
-		pointer-events: none;
+		cursor: pointer;
+	}
+
+	/* Chromium on a computer only opens the picker from this icon */
+	.native-date::-webkit-calendar-picker-indicator {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		padding: 0;
+	}
+
+	.date-slot:has(.native-date:focus-visible) .detail-cell {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 </style>

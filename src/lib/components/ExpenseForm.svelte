@@ -180,7 +180,11 @@
 	// what the scan wasn't sure about, until the user changes it
 	const checkable = $derived({ amount: amountInput, date: dateStr, title, payer: payers.map((p) => p.memberId).join() });
 	const scanned = untrack(() => checkable);
-	const toCheck = $derived((prefill?.unsure ?? []).filter((field) => checkable[field] === scanned[field]));
+	// phones don't report picking the date that's already there, so opening the picker counts
+	let isDateChecked = $state(false);
+	const toCheck = $derived(
+		(prefill?.unsure ?? []).filter((field) => checkable[field] === scanned[field] && !(field === 'date' && isDateChecked))
+	);
 	let repeat = $state<RepeatFrequency | null>(untrack(() => initialRepeat));
 	// a frequency change starts a new rule from this expense's date
 	const repeatStartDay = $derived(repeat === initialRepeat && ruleStartDay ? ruleStartDay : dateStr);
@@ -840,6 +844,7 @@
 				}}
 				manageTripsHref="/p/{project.id}/settings/trips"
 				bind:dateStr
+				onOpenDate={() => (isDateChecked = true)}
 				bind:notes
 				repeat={seed?.isSettlement ? undefined : repeat}
 				{repeatStartDay}
