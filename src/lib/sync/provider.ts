@@ -20,6 +20,10 @@ const OFFLINE_AFTER_MS = 6_000;
 const OPEN_GIVE_UP_MS = 30_000;
 /** A full room stays full until someone compacts it, and every attempt replays the whole history, so wait. */
 const ROOM_FULL_RETRY_MS = 5 * 60_000;
+/** Longest pause between attempts while the app is open. Reopening it tries again right away. */
+const MAX_RECONNECT_MS = 5 * 60_000;
+/** Nobody is looking, so a connection would only drain the battery. Opening the app connects again. */
+const isInBackground = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 /** History worth replacing with a single snapshot once this phone is up to date. */
 const COMPACT_MIN_ENTRIES = 50;
 const COMPACT_MIN_BYTES = 256 * 1024;
@@ -114,7 +118,7 @@ export class EncryptedSyncProvider {
 	private connect(): void {
 		const access = this.access;
 		// no access means startup failed or hasn't finished; neither can be retried from here
-		if (this.destroyed || this.denied || !access) return;
+		if (this.destroyed || this.denied || !access || isInBackground()) return;
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
 			this.showOffline();
 			return;
@@ -284,6 +288,7 @@ export class EncryptedSyncProvider {
 			this.recoveries = 0;
 			this.setState({ phase: 'synced', checking: false, problem: null, lastSyncedAt: at, unverifiedSince: null, pendingChanges: 0 });
 			this.compact(ws);
+			this.rest();
 		}
 	}
 
@@ -413,11 +418,11 @@ export class EncryptedSyncProvider {
 		const hold = this.holdUntil - Date.now();
 		if (hold > 0) return hold;
 		const delay = this.reconnectDelay;
-		this.reconnectDelay = Math.min(delay * 2, 30_000);
+		this.reconnectDelay = Math.min(delay * 2, MAX_RECONNECT_MS);
 		return delay;
 	}
 	private scheduleReconnect(): void {
-		if (this.destroyed || this.reconnectTimer || navigator.onLine === false) return;
+		if (this.destroyed || this.reconnectTimer || navigator.onLine === false || isInBackground()) return;
 		const delay = this.nextReconnectDelay() * (0.8 + Math.random() * 0.4);
 		this.reconnectTimer = setTimeout(() => { this.reconnectTimer = null; this.connect(); }, delay);
 	}
@@ -437,10 +442,22 @@ export class EncryptedSyncProvider {
 	}
 	/** Network and foreground events. A held group keeps its scheduled retry instead of replaying now. */
 	private reconnectUnlessHeld = (): void => {
+		if (isInBackground()) return;
 		if (Date.now() < this.holdUntil) this.scheduleReconnect();
 		else this.retry();
 	};
-	private handleVisibility = (): void => { if (document.visibilityState === 'visible') this.reconnectUnlessHeld(); };
+	private handleVisibility = (): void => {
+		if (isInBackground()) this.rest();
+		else this.reconnectUnlessHeld();
+	};
+	/** Lets go of the server while nobody is looking, once it has everything that was saved here. */
+	private rest(): void {
+		if (this.destroyed || !isInBackground()) return;
+		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+		this.reconnectTimer = null;
+		const isUploading = this.ws?.readyState === WebSocket.OPEN && (this.sending > 0 || this.pending.size > 0 || this.unconfirmed());
+		if (!isUploading) this.closeSocket();
+	}
 	private handlePageShow = (event: PageTransitionEvent): void => { if (event.persisted) this.reconnectUnlessHeld(); };
 
 	destroy(): void {

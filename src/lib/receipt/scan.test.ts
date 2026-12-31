@@ -77,6 +77,25 @@ describe('the OCR in memory', () => {
 		expect(engine).toMatchObject({ loads: 2, most: 1 });
 	});
 
+	it('is freed right away when the app is left after the expense', async () => {
+		await scanOnce();
+		scan.closeOcrWhenIdle();
+		vi.stubGlobal('document', { ...document, visibilityState: 'hidden' });
+		scan.closeOcrInBackground();
+		await settle();
+		expect(engine.loaded).toBe(0);
+	});
+
+	it('stays loaded behind the camera, but not for hours', async () => {
+		await scanOnce();
+		vi.stubGlobal('document', { ...document, visibilityState: 'hidden' });
+		scan.closeOcrInBackground();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(engine.loaded).toBe(1);
+		await vi.advanceTimersByTimeAsync(121_000);
+		expect(engine.loaded).toBe(0);
+	});
+
 	it('is never loaded twice when photos are cancelled quickly, and skips the ones still waiting', async () => {
 		let wanted = 0;
 		const results = [1, 2, 3, 4].map((n) => {

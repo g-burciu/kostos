@@ -56,7 +56,7 @@
 	function checkForUpdates(reg: ServiceWorkerRegistration): () => void {
 		let lastCheck = Date.now();
 		const check = () => {
-			if (reg.installing || !navigator.onLine || Date.now() - lastCheck < MIN_CHECK_GAP_MS) return;
+			if (document.visibilityState === 'hidden' || reg.installing || !navigator.onLine || Date.now() - lastCheck < MIN_CHECK_GAP_MS) return;
 			lastCheck = Date.now();
 			// a failed check (flaky network, server down) just waits for the next one
 			reg.update().catch(() => undefined);

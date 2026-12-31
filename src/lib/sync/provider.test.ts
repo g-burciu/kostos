@@ -135,6 +135,68 @@ describe('verified encrypted sync', () => {
 		expect(ws.readyState).toBe(3);
 		expect(provider.snapshot.checking).toBe(true);
 	});
+	describe('in the background', () => {
+		const show = (visibilityState: 'visible' | 'hidden') => {
+			Object.assign(document, { visibilityState });
+			document.dispatchEvent(new Event('visibilitychange'));
+		};
+		it('stops trying to reach a server that is gone, until the app is opened again', async () => {
+			await start();
+			vi.useFakeTimers();
+			show('hidden');
+			Socket.instances[0].onclose!();
+			await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
+			expect(Socket.instances).toHaveLength(1);
+			show('visible');
+			expect(Socket.instances).toHaveLength(2);
+		});
+		it('drops a retry that was already planned, and ignores network changes', async () => {
+			await start();
+			vi.useFakeTimers();
+			provider.retry();
+			Socket.instances[1].onerror!();
+			show('hidden');
+			events.dispatchEvent(new Event('online'));
+			await vi.advanceTimersByTimeAsync(8 * 60 * 60_000);
+			expect(Socket.instances).toHaveLength(2);
+			show('visible');
+			expect(Socket.instances).toHaveLength(3);
+		});
+		it('closes the connection once everything is synced', async () => {
+			const ws = await start(); await ready(ws); await acknowledge(ws);
+			await vi.waitFor(() => expect(provider.status).toBe('synced'));
+			// without local storage in this test, the provider can't know that nothing is left to send
+			Object.assign(provider, { persistence: { state: { pendingChanges: 0, lastSyncedAt: 1 }, invalidate: () => undefined } });
+			show('hidden');
+			expect(ws.readyState).toBe(3);
+			expect(Socket.instances).toHaveLength(1);
+			show('visible');
+			expect(Socket.instances).toHaveLength(2);
+		});
+		it('still finishes sending what was just saved', async () => {
+			const ws = await start(); await ready(ws);
+			doc.getArray('expenses').push(['just-saved']);
+			show('hidden');
+			await vi.waitFor(() => expect(ws.sent.filter((v) => v instanceof Uint8Array)).toHaveLength(3));
+			expect(ws.readyState).toBe(1);
+		});
+	});
+	it('tries a server it cannot reach less and less often, at most every five minutes', async () => {
+		await start();
+		vi.useFakeTimers();
+		provider.retry();
+		for (let minute = 0; minute < 60; minute++) {
+			if (Socket.instances.at(-1)!.readyState === 0) Socket.instances.at(-1)!.close();
+			await vi.advanceTimersByTimeAsync(60_000);
+		}
+		const before = Socket.instances.length;
+		for (let minute = 0; minute < 60; minute++) {
+			if (Socket.instances.at(-1)!.readyState === 0) Socket.instances.at(-1)!.close();
+			await vi.advanceTimersByTimeAsync(60_000);
+		}
+		expect(Socket.instances.length - before).toBeLessThanOrEqual(16);
+		expect(Socket.instances.length - before).toBeGreaterThan(5);
+	});
 	it('ignores callbacks and encrypted sends belonging to an obsolete socket', async () => {
 		const ws = await start();
 		ws.control({ type: 'ready', protocol: 3, revision: 0, durable: true, complete: true });

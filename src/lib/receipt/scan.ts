@@ -26,6 +26,7 @@ function inTurn<T>(task: () => Promise<T>): Promise<T> {
 /** Kept loaded between photos, but never twice, because phones have little memory to spare. */
 function loadedOcr(): Promise<Ocr> {
 	clearTimeout(idleTimer);
+	idleTimer = undefined;
 	return (ocr ??= openOcr());
 }
 
@@ -36,8 +37,17 @@ export function closeOcrWhenIdle(): void {
 	idleTimer = setTimeout(() => void inTurn(closeOcr), IDLE_MS);
 }
 
+/** In the background, the OCR goes right away if its expense is done. Otherwise the app may only be hidden
+ *  behind the camera, so it gets the usual while. */
+export function closeOcrInBackground(): void {
+	if (!ocr || document.visibilityState !== 'hidden') return;
+	if (idleTimer === undefined) closeOcrWhenIdle();
+	else void inTurn(closeOcr);
+}
+
 async function closeOcr(): Promise<void> {
 	clearTimeout(idleTimer);
+	idleTimer = undefined;
 	const open = ocr;
 	ocr = null;
 	await open?.then((o) => o.close()).catch(() => undefined);
@@ -89,3 +99,5 @@ async function readReceipt(photo: Blob, isWanted: () => boolean): Promise<Extrac
 		throw error;
 	}
 }
+
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', closeOcrInBackground);
