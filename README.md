@@ -19,6 +19,7 @@ This fork is maintained for personal use, so there are no promises about support
 
 | Version | Based on | Changes |
 | --- | --- | --- |
+| 3.7.106 (2026-12-31) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | Nothing runs in the background anymore: the app disconnects once everything is synced, and connects again when it's opened. If the server can't be reached, it tries less often. |
 | 3.7.105 (2026-12-29) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | The date picker opens on the iPhone. Going back from an expense returns to the same place in the list. The card is also found after a very long row of # signs. |
 | 3.7.104 (2026-12-28) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | The camera button is always there and offers the scanning download on the first tap. Item barcodes and a fuel terminal's own number are no longer taken for the card. |
 | 3.7.103 (2026-12-27) | [Kostos 3.7.0](https://github.com/shynewt/kostos/releases/tag/v3.7.0) | A more compact expense form: two people fit on one phone screen without scrolling. The note button only shows for expenses that already have a note. With "Fixed ratio" as the default split, a new expense always opens on Shares, even at 1:1. |
